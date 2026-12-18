@@ -1,0 +1,15 @@
+node_modules
+dist
+.env.local
+.env.*.local
+*.log
+.DS_Store
+
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Local PSL reference media and unpublished motions.
+/Signs/
+/avatar-authoring/drafts/

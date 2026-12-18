@@ -1,0 +1,205 @@
+{
+  "version": "m6-demo-candidates-1",
+  "rigVersion": "rocketbox-male-04-v1",
+  "candidates": [
+    {
+      "id": "hello",
+      "label": "Hello",
+      "referenceFile": "hello_1622639997_27565.mp4",
+      "plannedClip": "hello.json",
+      "permission": {
+        "derivationRecord": "User identified Signs references as permitted and authorized one isolated M6 proof of concept. Scope for this entry is private derivation and side-by-side review of hello_1622639997_27565.mp4.",
+        "publicationRecord": null
+      },
+      "review": null,
+      "excerpt": {
+        "start": 1.32,
+        "end": 3.76
+      },
+      "visualApproval": {
+        "rating": "Good",
+        "record": "User rated all seven M6 animations Good in the prototype visual review."
+      },
+      "prototypeAliases": {
+        "en": [
+          "Hello"
+        ],
+        "ur": [
+          "سلام"
+        ]
+      }
+    },
+    {
+      "id": "how-are-you",
+      "label": "How are you?",
+      "referenceFile": "how_are_you_1622640025_86270.mp4",
+      "plannedClip": "how-are-you.json",
+      "permission": {
+        "derivationRecord": "User identified this Signs recording as permitted and authorized private M6 motion derivation and synchronized review after visual approval of Hello.",
+        "publicationRecord": null
+      },
+      "review": null,
+      "excerpt": {
+        "start": 1.2,
+        "end": 4.2
+      },
+      "visualApproval": {
+        "rating": "Good",
+        "record": "User rated all seven M6 animations Good in the prototype visual review."
+      },
+      "prototypeAliases": {
+        "en": [
+          "How are you?"
+        ],
+        "ur": [
+          "آپ کیسے ہیں"
+        ]
+      }
+    },
+    {
+      "id": "i-am-fine-thank-you",
+      "label": "I am fine thank you",
+      "referenceFile": "8168-i-am-fine-thank-you-signvideo-xlyy8Q.mp4",
+      "plannedClip": "i-am-fine-thank-you.json",
+      "permission": {
+        "derivationRecord": "User identified this Signs recording as permitted and authorized private M6 motion derivation and synchronized review after visual approval of Hello.",
+        "publicationRecord": null
+      },
+      "review": null,
+      "excerpt": {
+        "start": 0.65,
+        "end": 3.95
+      },
+      "visualApproval": {
+        "rating": "Good",
+        "record": "User rated all seven M6 animations Good in the prototype visual review."
+      },
+      "prototypeAliases": {
+        "en": [
+          "I am fine thank you"
+        ],
+        "ur": [
+          "میں ٹھیک ہوں شکریہ"
+        ]
+      }
+    },
+    {
+      "id": "i-am-a-student",
+      "label": "I am a student",
+      "referenceFile": "I_am_a_student_1622731733_81189.mp4",
+      "plannedClip": "i-am-a-student.json",
+      "permission": {
+        "derivationRecord": "User identified this Signs recording as permitted and authorized private M6 motion derivation and synchronized review after visual approval of Hello.",
+        "publicationRecord": null
+      },
+      "review": null,
+      "excerpt": {
+        "start": 2.6,
+        "end": 7.15
+      },
+      "visualApproval": {
+        "rating": "Good",
+        "record": "User rated all seven M6 animations Good in the prototype visual review."
+      },
+      "prototypeAliases": {
+        "en": [
+          "I am a student"
+        ],
+        "ur": [
+          "میں طالب علم ہوں"
+        ]
+      }
+    },
+    {
+      "id": "i-am-learning-sign-language",
+      "label": "I am learning sign language",
+      "referenceFile": "I_am_learning_sign_language_1622731796_60750.mp4",
+      "plannedClip": "i-am-learning-sign-language.json",
+      "permission": {
+        "derivationRecord": "User identified this Signs recording as permitted and authorized private M6 motion derivation and synchronized review after visual approval of Hello.",
+        "publicationRecord": null
+      },
+      "review": null,
+      "excerpt": {
+        "start": 4.45,
+        "end": 8.95
+      },
+      "visualApproval": {
+        "rating": "Good",
+        "record": "User rated all seven M6 animations Good in the prototype visual review."
+      },
+      "prototypeAliases": {
+        "en": [
+          "I am learning sign language"
+        ],
+        "ur": [
+          "میں اشاروں کی زبان سیکھ رہا ہوں",
+          "میں اشاروں کی زبان سیکھ رہی ہوں"
+        ]
+      }
+    },
+    {
+      "id": "nice-to-meet-you",
+      "label": "Nice to meet you",
+      "draftFlags": {
+        "Synchronized frame review: check the gap between the two hands against the reference": [
+          [
+            2.4,
+            2.4
+          ]
+        ]
+      },
+      "referenceFile": "Nice_to_meet_you_1622733103_15550.mp4",
+      "plannedClip": "nice-to-meet-you.json",
+      "permission": {
+        "derivationRecord": "User identified this Signs recording as permitted and authorized private M6 motion derivation and synchronized review after visual approval of Hello.",
+        "publicationRecord": null
+      },
+      "review": null,
+      "excerpt": {
+        "start": 1.8,
+        "end": 6.4
+      },
+      "visualApproval": {
+        "rating": "Good",
+        "record": "User rated all seven M6 animations Good in the prototype visual review."
+      },
+      "prototypeAliases": {
+        "en": [
+          "Nice to meet you"
+        ],
+        "ur": [
+          "آپ سے مل کر خوشی ہوئی"
+        ]
+      }
+    },
+    {
+      "id": "goodbye",
+      "label": "Goodbye",
+      "referenceFile": "goodbye_1622639922_91927.mp4",
+      "plannedClip": "goodbye.json",
+      "permission": {
+        "derivationRecord": "User identified this Signs recording as permitted and authorized private M6 motion derivation and synchronized review after visual approval of Hello.",
+        "publicationRecord": null
+      },
+      "review": null,
+      "excerpt": {
+        "start": 1.6,
+        "end": 5.4
+      },
+      "visualApproval": {
+        "rating": "Good",
+        "record": "User rated all seven M6 animations Good in the prototype visual review."
+      },
+      "prototypeAliases": {
+        "en": [
+          "Goodbye"
+        ],
+        "ur": [
+          "الوداع",
+          "خدا حافظ"
+        ]
+      }
+    }
+  ]
+}

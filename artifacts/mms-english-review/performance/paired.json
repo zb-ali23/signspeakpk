@@ -1,0 +1,146 @@
+{
+  "mode": "paired",
+  "threads": 4,
+  "rows": [
+    {
+      "text": "Hello.",
+      "seconds": {
+        "torch": 0.8021670999951311,
+        "openvino": 0.5526200999956927
+      },
+      "trials": {
+        "torch": [
+          0.792857799999183,
+          0.8114763999910792
+        ],
+        "openvino": [
+          0.556677699991269,
+          0.5485625000001164
+        ]
+      },
+      "audio": {
+        "samples": 13824,
+        "max_pcm_delta": 1,
+        "snr_db": 95.2958663937828
+      }
+    },
+    {
+      "text": "I do not want water.",
+      "seconds": {
+        "torch": 4.12634464999428,
+        "openvino": 1.4709850500003085
+      },
+      "trials": {
+        "torch": [
+          6.570931799986283,
+          1.681757500002277
+        ],
+        "openvino": [
+          1.772597900009714,
+          1.169372199990903
+        ]
+      },
+      "audio": {
+        "samples": 34048,
+        "max_pcm_delta": 1,
+        "snr_db": 92.48983000182392
+      }
+    },
+    {
+      "text": "Where is the water?",
+      "seconds": {
+        "torch": 2.9145246500047506,
+        "openvino": 1.247718350001378
+      },
+      "trials": {
+        "torch": [
+          4.4837779000081355,
+          1.3452714000013657
+        ],
+        "openvino": [
+          1.454012000001967,
+          1.041424700000789
+        ]
+      },
+      "audio": {
+        "samples": 26368,
+        "max_pcm_delta": 1,
+        "snr_db": 91.8622252833225
+      }
+    },
+    {
+      "text": "I will go to school tomorrow.",
+      "seconds": {
+        "torch": 4.356052949995501,
+        "openvino": 2.0007039999982226
+      },
+      "trials": {
+        "torch": [
+          6.531001499999547,
+          2.1811043999914546
+        ],
+        "openvino": [
+          2.409741600000416,
+          1.5916663999960292
+        ]
+      },
+      "audio": {
+        "samples": 45568,
+        "max_pcm_delta": 1,
+        "snr_db": 92.33106722510259
+      }
+    },
+    {
+      "text": "Hello. How are you?",
+      "seconds": {
+        "torch": 3.580625800001144,
+        "openvino": 2.111204849999922
+      },
+      "trials": {
+        "torch": [
+          4.894730200001504,
+          2.2665214000007836
+        ],
+        "openvino": [
+          2.4153096999943955,
+          1.8071000000054482
+        ]
+      },
+      "audio": {
+        "samples": 43328,
+        "max_pcm_delta": 1,
+        "snr_db": 92.03911361912013
+      }
+    },
+    {
+      "text": "Nice to meet you. Goodbye.",
+      "seconds": {
+        "torch": 2.2994827999937115,
+        "openvino": 1.9768480000057025
+      },
+      "trials": {
+        "torch": [
+          2.3553915999946184,
+          2.2435739999928046
+        ],
+        "openvino": [
+          2.2850765000039246,
+          1.6686195000074804
+        ]
+      },
+      "audio": {
+        "samples": 47680,
+        "max_pcm_delta": 1,
+        "snr_db": 93.71117333554919
+      }
+    }
+  ],
+  "urdu_sha256": [
+    "e0f6782cf678cbbb6af134145a1e17e4b32014fb05e3ce87b56544146bef5679",
+    "bc6f5b88bff026393378dd41d446e51e7fd8d62d06ff5f6b9d69f44678934c3c",
+    "6092197e045ac2a2de996fd998033f2305bb096e09076d9ee49f332bde8a83b0",
+    "50c60ece9e21d9f01727cc1531adf0e8a7fd006de5d9530cf454a388b96a86c7",
+    "777fa02a5efda5d36a7790192be42c39e5881f2470bfd53bd93f1bda125c5ff9"
+  ],
+  "process_peak_mib": 1388.76171875
+}

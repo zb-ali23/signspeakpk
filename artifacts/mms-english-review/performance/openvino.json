@@ -1,0 +1,80 @@
+{
+  "mode": "openvino",
+  "threads": 4,
+  "rows": [
+    {
+      "text": "Hello.",
+      "seconds": {
+        "openvino": 0.362469500003499
+      },
+      "trials": {
+        "openvino": [
+          0.362469500003499
+        ]
+      }
+    },
+    {
+      "text": "I do not want water.",
+      "seconds": {
+        "openvino": 1.5046063999907346
+      },
+      "trials": {
+        "openvino": [
+          1.5046063999907346
+        ]
+      }
+    },
+    {
+      "text": "Where is the water?",
+      "seconds": {
+        "openvino": 1.7160397999978159
+      },
+      "trials": {
+        "openvino": [
+          1.7160397999978159
+        ]
+      }
+    },
+    {
+      "text": "I will go to school tomorrow.",
+      "seconds": {
+        "openvino": 2.5126197999925353
+      },
+      "trials": {
+        "openvino": [
+          2.5126197999925353
+        ]
+      }
+    },
+    {
+      "text": "Hello. How are you?",
+      "seconds": {
+        "openvino": 1.3061393999960274
+      },
+      "trials": {
+        "openvino": [
+          1.3061393999960274
+        ]
+      }
+    },
+    {
+      "text": "Nice to meet you. Goodbye.",
+      "seconds": {
+        "openvino": 1.721297099997173
+      },
+      "trials": {
+        "openvino": [
+          1.721297099997173
+        ]
+      }
+    }
+  ],
+  "urdu_sha256": [
+    "e0f6782cf678cbbb6af134145a1e17e4b32014fb05e3ce87b56544146bef5679",
+    "bc6f5b88bff026393378dd41d446e51e7fd8d62d06ff5f6b9d69f44678934c3c",
+    "6092197e045ac2a2de996fd998033f2305bb096e09076d9ee49f332bde8a83b0",
+    "50c60ece9e21d9f01727cc1531adf0e8a7fd006de5d9530cf454a388b96a86c7",
+    "777fa02a5efda5d36a7790192be42c39e5881f2470bfd53bd93f1bda125c5ff9"
+  ],
+  "process_peak_mib": 1149.94921875
+}

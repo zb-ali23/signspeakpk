@@ -1,0 +1,21 @@
+{
+  "version": "psl-release-0",
+  "rigVersion": "rocketbox-male-04-v1",
+  "signs": [
+    {
+      "id": "technical-rig-test",
+      "label": "Rig test",
+      "glosses": [],
+      "en": [],
+      "ur": [],
+      "type": "dynamic",
+      "category": "Technical test",
+      "clip": "rig-demo.json",
+      "duration": 2,
+      "rigVersion": "rocketbox-male-04-v1",
+      "source": "SignSpeakPK synthetic rig test",
+      "availability": "available",
+      "reviewStatus": "technical"
+    }
+  ]
+}

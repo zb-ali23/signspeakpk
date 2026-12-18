@@ -1,0 +1,80 @@
+{
+  "mode": "torch",
+  "threads": 4,
+  "rows": [
+    {
+      "text": "Hello.",
+      "seconds": {
+        "torch": 0.7751618000038434
+      },
+      "trials": {
+        "torch": [
+          0.7751618000038434
+        ]
+      }
+    },
+    {
+      "text": "I do not want water.",
+      "seconds": {
+        "torch": 5.199464200006332
+      },
+      "trials": {
+        "torch": [
+          5.199464200006332
+        ]
+      }
+    },
+    {
+      "text": "Where is the water?",
+      "seconds": {
+        "torch": 4.309221699993941
+      },
+      "trials": {
+        "torch": [
+          4.309221699993941
+        ]
+      }
+    },
+    {
+      "text": "I will go to school tomorrow.",
+      "seconds": {
+        "torch": 6.406198399999994
+      },
+      "trials": {
+        "torch": [
+          6.406198399999994
+        ]
+      }
+    },
+    {
+      "text": "Hello. How are you?",
+      "seconds": {
+        "torch": 3.269256300001871
+      },
+      "trials": {
+        "torch": [
+          3.269256300001871
+        ]
+      }
+    },
+    {
+      "text": "Nice to meet you. Goodbye.",
+      "seconds": {
+        "torch": 1.6152659999934258
+      },
+      "trials": {
+        "torch": [
+          1.6152659999934258
+        ]
+      }
+    }
+  ],
+  "urdu_sha256": [
+    "e0f6782cf678cbbb6af134145a1e17e4b32014fb05e3ce87b56544146bef5679",
+    "bc6f5b88bff026393378dd41d446e51e7fd8d62d06ff5f6b9d69f44678934c3c",
+    "6092197e045ac2a2de996fd998033f2305bb096e09076d9ee49f332bde8a83b0",
+    "50c60ece9e21d9f01727cc1531adf0e8a7fd006de5d9530cf454a388b96a86c7",
+    "777fa02a5efda5d36a7790192be42c39e5881f2470bfd53bd93f1bda125c5ff9"
+  ],
+  "process_peak_mib": 1010.7265625
+}

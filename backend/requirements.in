@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pymongo
+argon2-cffi
+email-validator
+httpx
+python-dotenv
+google-auth[requests]
+

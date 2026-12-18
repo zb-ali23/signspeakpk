@@ -1,0 +1,35 @@
+{
+  "browser": "Chrome 159.0.8154.59",
+  "checks": [
+    {
+      "file": "01-greeting.wav",
+      "duration_seconds": 2.464,
+      "pcm_peak": 23280,
+      "chromium_ended": true
+    },
+    {
+      "file": "02-negation.wav",
+      "duration_seconds": 1.84,
+      "pcm_peak": 21556,
+      "chromium_ended": true
+    },
+    {
+      "file": "03-question.wav",
+      "duration_seconds": 1.296,
+      "pcm_peak": 21905,
+      "chromium_ended": true
+    },
+    {
+      "file": "04-today.wav",
+      "duration_seconds": 3.088,
+      "pcm_peak": 20522,
+      "chromium_ended": true
+    },
+    {
+      "file": "05-farewell.wav",
+      "duration_seconds": 2.848,
+      "pcm_peak": 21712,
+      "chromium_ended": true
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "english": [
+    {
+      "file": "01-greeting.wav",
+      "text": "Hello. How are you?",
+      "duration_seconds": 2.708,
+      "render_seconds": 45.12668770000164,
+      "cache_hit_ms": 0.09010000212583691,
+      "pcm_peak": 19470
+    },
+    {
+      "file": "02-negation.wav",
+      "text": "I do not want water.",
+      "duration_seconds": 2.128,
+      "render_seconds": 6.724804600002244,
+      "cache_hit_ms": 0.08739999611862004,
+      "pcm_peak": 27208
+    },
+    {
+      "file": "03-question.wav",
+      "text": "Where is the water?",
+      "duration_seconds": 1.648,
+      "render_seconds": 5.053616400007741,
+      "cache_hit_ms": 0.09620000491850078,
+      "pcm_peak": 24173
+    },
+    {
+      "file": "04-tomorrow.wav",
+      "text": "I will go to school tomorrow.",
+      "duration_seconds": 2.848,
+      "render_seconds": 7.513440499998978,
+      "cache_hit_ms": 0.08179999713320285,
+      "pcm_peak": 23959
+    },
+    {
+      "file": "05-farewell.wav",
+      "text": "Nice to meet you. Goodbye.",
+      "duration_seconds": 2.98,
+      "render_seconds": 6.61306100001093,
+      "cache_hit_ms": 0.060000005760230124,
+      "pcm_peak": 22845
+    }
+  ],
+  "chrome_playback": "159.0.8154.59",
+  "urdu_first_seconds": 6.519728300001589,
+  "two_model_worker_peak_mib": 863.953125
+}

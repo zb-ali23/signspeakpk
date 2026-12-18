@@ -1,0 +1,21 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M6 avatar review</title>
+<style>
+html { font: 16px system-ui; color: #172339; background: #f4f6fa; }
+main { margin: 2rem auto; width: min(1080px, 94%); }
+.controls { display: flex; flex-wrap: wrap; gap: .8rem; margin-bottom: 1rem; }
+.review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.panel { background: white; border: 1px solid #cbd5e1; border-radius: .75rem; padding: .65rem; }
+h2 { font-size: 1rem; margin: 0 0 .5rem; }
+video, .stage { display: block; width: 100%; aspect-ratio: 4/3; background: #eef2f8; }
+video { object-fit: contain; }
+button, input { max-width: 100%; }
+@media (max-width: 480px) { .panel { padding: .35rem; } }
+</style>
+<div id="root"></div>
+<script type="module" src="./avatar-review.jsx"></script>
+</html>
+

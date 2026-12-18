@@ -1,0 +1,28 @@
+{
+  "name": "signspeakpk-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Frontend for SignSpeakPK, AI Based Pakistani Sign Language Translation and Communication System (STMU FYP)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "avatar:check": "node scripts/avatar-clips.mjs check",
+    "prebuild": "npm run avatar:check"
+  },
+  "dependencies": {
+    "@react-three/fiber": "8.18.0",
+    "lucide-react": "0.468.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router-dom": "7.18.7",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.3.4",
+    "vite": "6.4.6",
+    "vitest": "4.1.12"
+  }
+}

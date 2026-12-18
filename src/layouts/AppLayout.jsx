@@ -1,0 +1,73 @@
+import { useToast } from "../contexts/ToastContext.jsx";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import Sidebar, { NAV } from "../components/Sidebar.jsx";
+import Navbar from "../components/Navbar.jsx";
+import DevBanner from "../components/DevBanner.jsx";
+import { PageLoader } from "../components/Feedback.jsx";
+import { useAuth } from "../contexts/AuthContext.jsx";
+import { useSettings } from "../contexts/SettingsContext.jsx";
+
+export default function AppLayout() {
+  const [open, setOpen] = useState(false);
+  const drawer = useRef(null);
+  const { logout } = useAuth();
+  const { t } = useSettings();
+  const nav = useNavigate();
+  const { pathname } = useLocation();
+  const current = [...NAV, { to: "/app/profile", key: "profile" }, { to: "/app/settings", key: "settings" }, { to: "/app/admin/accounts", key: "accounts" }]
+    .filter((n) => pathname === n.to || (n.to !== "/app" && pathname.startsWith(n.to)))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+  const { notify } = useToast();
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 960px)");
+    const closeOnResize = (event) => { if (!event.matches) drawer.current?.close(); };
+    mobile.addEventListener("change", closeOnResize);
+    return () => mobile.removeEventListener("change", closeOnResize);
+  }, []);
+
+  const closeDrawer = () => drawer.current?.close();
+  const openDrawer = () => {
+    drawer.current.showModal();
+    drawer.current.querySelector(".drawer-close").focus();
+    setOpen(true);
+  };
+
+  const handleDrawerKeys = (event) => {
+    if (event.key !== "Tab") return;
+    const controls = [...event.currentTarget.querySelectorAll("a[href], button:not(:disabled)")];
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (document.activeElement === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
+
+  const doLogout = async () => {
+    try { await logout(); nav("/login", { replace: true }); }
+    catch (error) { notify(t(error.message), "error"); }
+  };
+  return (
+    <>
+      <a className="skip-link" href="#main">{t("Skip to content")}</a>
+      <DevBanner />
+      <div className="app-shell">
+        <Sidebar onLogout={doLogout} />
+        <dialog ref={drawer} id="mobile-navigation" className="menu-drawer" aria-label={t("mainMenu")}
+          onClose={() => setOpen(false)} onKeyDown={handleDrawerKeys}
+          onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
+          <Sidebar onClose={closeDrawer} onNavigate={closeDrawer} onLogout={doLogout} />
+        </dialog>
+        <div className="main">
+          <Navbar onMenu={openDrawer} menuOpen={open} title={current ? t(current.key) : t("dashboard")} />
+          <main id="main" className="content" tabIndex={-1}>
+            <Suspense fallback={<PageLoader label={t("loading")} />}>
+              <Outlet />
+            </Suspense>
+          </main>
+        </div>
+      </div>
+    </>
+  );
+}
