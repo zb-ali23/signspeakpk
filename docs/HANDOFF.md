@@ -2,7 +2,7 @@
 
 ## State
 
-The source is a filesystem worktree snapshot with no Git metadata. Branch and commit are unavailable. The workspace root contains the project architecture DOCX. The parent contains the SRS/SDS v1.2 and 30 percent progress report, which also describes the implementation sequence.
+The workspace root contains the project architecture DOCX. The parent contains the SRS/SDS v1.2 and 30 percent progress report, which also describes the implementation sequence.
 
 React/Vite calls same-origin FastAPI endpoints backed by MongoDB 7.x. The server factory is `backend.app:create_app`. Use a MongoDB replica set and the exact setup commands in [README](../README.md). The database uses indexes and transactions. The development browser proxy sends `/api` to port 8000. Mock browser accounts are disabled by default and unavailable in production. The real DEV sequence adapter needs `SSP_DEV_SIMULATION=true` and a signed-in account.
 
@@ -10,14 +10,17 @@ Verified work and blockers are in the [implementation ledger](IMPLEMENTATION_PRO
 
 ## Continue here
 
-The existing MongoDB 7.0.37 replica set was restored from its original WiredTiger directory. The prior startup log records the executable, storage directory and bind settings. For a local restart, reuse those locations and launch MongoDB only when port 27127 is free.
+The product-refined screens and comparison captures are in `UI Screens/After refinement`. The signed-in private review tool loads draft clips and references from local file selections in development. Set the optional public `VITE_SUPPORT_EMAIL` value to display the recovery contact link. For the next acceptance pass, use a screen reader and a physical phone, review the revised Urdu copy with a fluent reader, and complete the provider-dependent checks below.
+
+Earlier work used MongoDB 7.0.37 on port 27127 with replica set name `ssp-test`. The final QA pass could not locate the documented original temporary WiredTiger directory or a backup. Locate the original data or a backup before attempting recovery. The final QA run used a separate loopback replica set on port 27128 and never wrote to the original path. If the original runtime and data directory become available again, check that port 27127 is free and use the recorded locations.
 
 ```powershell
 $mongoRuntime = Join-Path $env:TEMP 'ssp-mongodb-7.0.37'
+if (-not (Test-Path -LiteralPath "$mongoRuntime/test-db/WiredTiger")) { throw "Original WiredTiger data is missing." }
 & "$mongoRuntime/mongod.exe" --bind_ip 127.0.0.1 --port 27127 --replSet ssp-test --dbpath "$mongoRuntime/test-db" --logpath "$mongoRuntime/mongo.log" --logappend
 ```
 
-The restored member reported `PRIMARY`, health 1, and writable-primary status. FastAPI on port 8000 and the Vite proxy on port 5173 both returned HTTP 200 for `/api/health`.
+The isolated QA member reported `PRIMARY` and writable-primary status. FastAPI and the Vite proxy returned HTTP 200 for `/api/health` while configured for that QA database.
 
 1. **M6-05** is the next unblocked task. Localized API and device errors and verified keyboard navigation, Chromium accessibility roles, and Urdu RTL at 390 and 1280 px with the browser smoke test. The browser smoke test also covers background controls being hidden from the accessibility tree while a shared dialog is open, reduced motion, and missing-clip and missing-WebGL fallbacks. Run a manual screen-reader pass for login, settings, translation, and history and review the Urdu copy with a fluent reader. The Windows Computer Use runtime failed to start with a kernel-assets path error, so Narrator was unavailable for this session. Keep call-translation implementation outside this increment.
 2. **M6-03** reached Google's live sign-in prompt from the local login page. The backend loads `.env.local` and the local callback is `http://localhost:5173/api/auth/google/callback`. Use the login page on port 5173 for account approval. On other ports the Google panel links to the registered origin. Vite now stops when port 5173 is unavailable instead of selecting another port. Check the callback and hydrated session, then verify onboarding and explicit linking. **M2-02** uses Groq with `openai/gpt-oss-120b`. The full DEV workflow passed five paired live cases with identical EN/UR gloss inputs. Provider meaning is checked before controlled rendering. The next M2-02 check is human meaning review across the bilingual fixture set and decisions about the supported gloss grammar. Reload FastAPI with `--env-file .env.local` whenever the key changes.

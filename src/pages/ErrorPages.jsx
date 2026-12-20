@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
 import { ShieldAlert, Compass } from "lucide-react";
+import { useAuth } from "../contexts/AuthContext.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 
 function Shell({ icon: Icon, code, title, text, inApp }) {
   const { t } = useSettings();
+  const { user } = useAuth();
   const content = (
     <div className="card" style={{ maxWidth: 520, margin: inApp ? "40px auto" : "0 auto", textAlign: "center", padding: 36 }}>
       <Icon size={44} color="var(--navy)" aria-hidden="true" />
@@ -11,7 +13,7 @@ function Shell({ icon: Icon, code, title, text, inApp }) {
       <h1>{title}</h1>
       <p className="muted">{text}</p>
       <div className="row" style={{ justifyContent: "center" }}>
-        <Link className="btn btn-primary" to="/app">{t("Go to dashboard")}</Link>
+        <Link className="btn btn-primary" to={user ? "/app" : "/login"}>{t(user ? "Go to dashboard" : "signIn")}</Link>
         <Link className="btn btn-secondary" to="/">{t("Home")}</Link>
       </div>
     </div>
@@ -26,5 +28,5 @@ export function NotFound({ inApp }) {
 }
 export function Unauthorized() {
   const { t } = useSettings();
-  return <Shell icon={ShieldAlert} code="403" title={t("unauthorized")} text={t("Your account does not have permission to open this page. The server also checks every request.")} />;
+  return <Shell icon={ShieldAlert} code="403" title={t("unauthorized")} text={t("Your account does not have permission to open this page.")} />;
 }

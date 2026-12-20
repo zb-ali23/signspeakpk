@@ -6,12 +6,10 @@ import { isUrdu } from "../utils/text.js";
 // Direction follows the actual script of the text, so English labels stay LTR inside Urdu output.
 const cls = (text) => (isUrdu(text) ? "rtl urdu" : "ltr");
 
-export default function TranslationOutput({ latest, sequence, sentence, outputLanguage, onSpeak, onCopy, onClear, onRemoveLast, busy, speechPending, emptyText }) {
-  const { t } = useSettings();
-  const seqText = sequence.map((s) => (outputLanguage === "ur" ? s.textUr || s.label : s.textEn || s.label)).join(" ");
+export function LatestSign({ latest, emptyText }) {
+  const { settings, t } = useSettings();
   return (
-    <div className="stack">
-      <div className="output-box">
+      <div className="output-box latest-sign" role="status">
         <div className="output-label">{t("detectedSign")}</div>
         {latest ? (
           <div className="row-between">
@@ -26,18 +24,26 @@ export default function TranslationOutput({ latest, sequence, sentence, outputLa
               <div style={{ minWidth: 120 }}>
                 <div className="output-label">{t("confidence")}</div>
                 <div className="meter" aria-label={`${t("confidence")} ${Math.round(latest.confidence * 100)}%`}><span style={{ width: `${Math.round(latest.confidence * 100)}%` }} /></div>
-                <small>{Math.round(latest.confidence * 100)}% (model score, not accuracy)</small>
+                <small><bdi>{new Intl.NumberFormat(settings.uiLanguage, { style: "percent" }).format(latest.confidence)}</bdi> {t("Model estimate. Actual accuracy can vary.")}</small>
               </div>
             )}
           </div>
         ) : <div className="muted">{emptyText}</div>}
       </div>
+  );
+}
+
+export default function TranslationOutput({ sequence, sentence, outputLanguage, onSpeak, onCopy, onClear, onRemoveLast, busy, speechPending }) {
+  const { t } = useSettings();
+  const seqText = sequence.map((s) => (outputLanguage === "ur" ? s.textUr || s.label : s.textEn || s.label)).join(" ");
+  return (
+    <div className="stack">
       <div className="output-box">
         <div className="output-label">{t("signSequence")}</div>
         {sequence.length ? <div lang={isUrdu(seqText) ? "ur" : "en"} className={cls(seqText)} style={{ fontSize: "1.1rem" }}>{seqText}</div> : <div className="muted">{t("emptySequence")}</div>}
       </div>
       <div className="output-box" style={{ background: "#fff" }}>
-        <div className="output-label">{t("generatedSentence")} <span className="badge badge-gray" style={{ marginInlineStart: 6 }}>LLM</span></div>
+        <div className="output-label">{t("generatedSentence")}</div>
         {sentence ? <div lang={isUrdu(sentence) ? "ur" : "en"} className={cls(sentence)} style={{ fontSize: "1.15rem", fontWeight: 600 }}>{sentence}</div> : <div className="muted">{t("emptySentence")}</div>}
       </div>
       <div className="row">

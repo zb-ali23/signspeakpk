@@ -44,9 +44,8 @@ export default function Sidebar({ onClose, onNavigate, onLogout }) {
         </div>
       </div>
       <nav aria-label={t("mainMenu")}>
-        <div className="nav-label">{t("mainMenu")}</div>
         {NAV.map(link)}
-        <div className="nav-label">{t("profile")}</div>
+        <div className="nav-label">{t("Account")}</div>
         {ACCOUNT.map(link)}
         {isAdmin && (
           <>
@@ -54,13 +53,10 @@ export default function Sidebar({ onClose, onNavigate, onLogout }) {
             {link({ to: "/app/admin/accounts", key: "accounts", icon: Users })}
           </>
         )}
-        <button className="nav-link" style={{ width: "100%", border: 0, background: "transparent", cursor: "pointer", font: "inherit", color: "#dbe3f0" }} onClick={onLogout}>
+        <button className="nav-link" type="button" onClick={onLogout}>
           <LogOut size={18} aria-hidden="true" /><span>{t("logout")}</span>
         </button>
       </nav>
-      <div className="sidebar-footer">
-        Final Year Project, BSCS<br />Shifa Tameer-e-Millat University
-      </div>
     </aside>
   );
 }

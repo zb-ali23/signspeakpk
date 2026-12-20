@@ -1,3 +1,4 @@
+import RecordCell from "../../components/RecordCell.jsx";
 ﻿import { useEffect, useState } from "react";
 import { Users, ScrollText } from "lucide-react";
 import Modal from "../../components/Modal.jsx";
@@ -19,33 +20,40 @@ const ACTIONS = {
 };
 
 function Pager({ offset, total, onChange, label }) {
-  return <div className="row" aria-label={label}>
-    <button className="btn btn-secondary btn-sm" disabled={offset === 0} onClick={() => onChange(offset - PAGE_SIZE)}>Previous</button>
-    <small>{total ? offset + 1 : 0}–{Math.min(total, offset + PAGE_SIZE)} of {total}</small>
-    <button className="btn btn-secondary btn-sm" disabled={offset + PAGE_SIZE >= total} onClick={() => onChange(offset + PAGE_SIZE)}>Next</button>
+  const { settings, t } = useSettings();
+  const count = new Intl.NumberFormat(settings.uiLanguage);
+  return <div className="row" role="group" aria-label={label}>
+    <button className="btn btn-secondary btn-sm" disabled={offset === 0} onClick={() => onChange(offset - PAGE_SIZE)}>{t("previous")}</button>
+    <small role="status"><bdi>{count.format(total ? offset + 1 : 0)}–{count.format(Math.min(total, offset + PAGE_SIZE))} / {count.format(total)}</bdi></small>
+    <button className="btn btn-secondary btn-sm" disabled={offset + PAGE_SIZE >= total} onClick={() => onChange(offset + PAGE_SIZE)}>{t("next")}</button>
   </div>;
 }
 
 function Overview({ data }) {
+  const { settings, t } = useSettings();
+  const formatCount = new Intl.NumberFormat(settings.uiLanguage);
   return <section className="card stack">
-    <div className="card-head"><h2>Overview</h2></div>
-    <div className="row">
+    <div className="card-head"><h2>{t("Overview")}</h2></div>
+    <dl className="admin-metrics">
       {Object.entries({ Registered: data.users.total, Active: data.users.active, Suspended: data.users.suspended,
         "Active administrators": data.users.admins }).map(([label, value]) =>
-        <span className="badge badge-blue" key={label}>{label} {value}</span>)}
-    </div>
+        <div key={label}><dt className="label">{t(label)}</dt><dd>{formatCount.format(value)}</dd></div>)}
+    </dl>
     <div className="row">
-      <span className="badge badge-green">API {data.health.api}</span>
-      <span className="badge badge-green">Database {data.health.database}</span>
+      <span className="badge badge-gray">API: {t(data.health.api)}</span>
+      <span className="badge badge-gray">{t("Database")}: {t(data.health.database)}</span>
     </div>
-    <dl className="row">
+    <details className="provider-details">
+      <summary>{t("Service configuration")}</summary>
+    <dl className="provider-list">
       {Object.entries({
         Recognition: data.modules.recognition, "Sentence provider": data.modules.sentences,
         "Speech provider": data.modules.speech, "Released avatar clips": data.modules.avatar,
         "Google sign-in": data.modules.google, "Recovery email": data.modules.recoveryEmail,
-      }).map(([key, value]) => <div key={key}><dt className="label">{key}</dt><dd style={{ margin: 0 }}>{value}</dd></div>)}
+      }).map(([key, value]) => <div key={key}><dt className="label">{t(key)}</dt><dd style={{ margin: 0 }}>{typeof value === "number" ? formatCount.format(value) : value ? t(value) : t("Unknown")}</dd></div>)}
     </dl>
-    <small className="muted">Provider configuration is shown here. External provider uptime is not probed.</small>
+    <small className="muted">{t("Service setup shown below. External availability is checked when a service is used.")}</small>
+    </details>
   </section>;
 }
 
@@ -62,6 +70,7 @@ export default function Accounts() {
   const [auditQuery, setAuditQuery] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(null);
   const [password, setPassword] = useState("");
   const [actionError, setActionError] = useState("");
@@ -71,13 +80,14 @@ export default function Accounts() {
   useEffect(() => {
     let active = true;
     setError(null);
+    setLoading(true);
     Promise.all([adminService.overview(), adminService.listUsers(filters), adminService.auditLog(auditFilters)])
       .then(([stats, accounts, log]) => {
         if (!active) return;
         setOverview(stats);
         setUsers(accounts);
         setAudit(log);
-      }).catch(err => { if (active) setError(err); });
+      }).catch(err => { if (active) setError(err); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [filters, auditFilters, refresh]);
 
@@ -112,7 +122,7 @@ export default function Accounts() {
         return;
       }
       setPending(null);
-      notify(action === "reset" ? "Password reset email sent." : "Account updated.", "success");
+      notify(t(action === "reset" ? "Password reset email sent." : "Account updated."), "success");
       reload();
     } catch (err) {
       setActionError(t(err.message));
@@ -127,82 +137,83 @@ export default function Accounts() {
     else delete next[key];
     return next;
   });
-  const date = (value) => value ? formatDateTime(value, settings.uiLanguage) : "Unknown";
+  const date = (value) => value ? formatDateTime(value, settings.uiLanguage) : t("Unknown");
   const available = Boolean(me?.hasPassword);
 
   return <div className="stack" style={{ gap: 20 }}>
-    <div className="page-head"><div><h1>{t("accounts")}</h1><p>Manage account access, recovery and administrative history.</p></div></div>
-    {!available && <Alert type="info">Changes require an administrator account with a password.</Alert>}
-    {error ? <ErrorMessage error={error} onRetry={reload} title={t("Accounts could not be loaded")} /> :
-      !overview ? <PageLoader /> : <>
+    <div className="page-head"><div><h1>{t("accounts")}</h1><p>{t("Manage account access, recovery and administrative history.")}</p></div></div>
+    {!available && <Alert type="info">{t("Changes require an administrator account with a password.")}</Alert>}
+    {loading && overview && <small role="status">{t("loading")}</small>}
+    {error && <ErrorMessage error={error} onRetry={reload} title={t("Accounts could not be loaded")} />}
+    {!overview ? loading && <PageLoader /> : <>
         <Overview data={overview} />
         <section className="card stack">
           <div className="card-head"><h2 className="row"><Users size={20} />{t("Users")}</h2></div>
-          <form className="row" onSubmit={event => { event.preventDefault(); changeFilter("q", who.trim()); }}>
-            <label>Search users <input className="input" value={who} maxLength={100} onChange={e => setWho(e.target.value)} /></label>
-            <button className="btn btn-secondary">Search</button>
-            <label>Role <select className="select" value={filters.role ?? ""} onChange={e => changeFilter("role", e.target.value)}>
-              <option value="">All roles</option><option value="user">User</option><option value="admin">Administrator</option>
+          <form className="row filter-bar" onSubmit={event => { event.preventDefault(); changeFilter("q", who.trim()); }}>
+            <label className="filter-query">{t("Search users")} <input className="input" value={who} maxLength={100} onChange={e => setWho(e.target.value)} /></label>
+            <button className="btn btn-secondary">{t("Search")}</button>
+            <label>{t("Role")} <select className="select" value={filters.role ?? ""} onChange={e => changeFilter("role", e.target.value)}>
+              <option value="">{t("All roles")}</option><option value="user">{t("User")}</option><option value="admin">{t("Administrator")}</option>
             </select></label>
-            <label>Status <select className="select" value={filters.status ?? ""} onChange={e => changeFilter("status", e.target.value)}>
-              <option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option>
+            <label>{t("Status")} <select className="select" value={filters.status ?? ""} onChange={e => changeFilter("status", e.target.value)}>
+              <option value="">{t("All statuses")}</option><option value="active">{t("Active")}</option><option value="suspended">{t("Suspended")}</option>
             </select></label>
           </form>
-          {!users.items.length ? <EmptyState icon={Users} title={t("No users found")} /> : <div className="table-wrap">
-            <table className="table">
-              <thead><tr>{["Name", "Email", "Role", "Status", "Registered", "Last login", "Actions"].map(label =>
-                <th key={label} scope="col">{t(label)}</th>)}</tr></thead>
-              <tbody>{users.items.map(user => <tr key={user.id}>
-                <td>{user.name}{user.id === me.id && <small> ({t("You")})</small>}</td>
-                <td className="ltr">{user.email}</td>
-                <td><select className="select" aria-label={`Role for ${user.email}`} value={user.role} disabled={!available}
+          {!users.items.length ? <EmptyState icon={Users} title={t("No users found")} /> : <div className="table-wrap record-wrap admin-users" tabIndex={0} role="region" aria-label={t("Users")}>
+            <table className="table record-table" role="table">
+              <thead role="rowgroup"><tr role="row">{["Name", "Email", "Role", "Status", "Registered", "Last login", "Actions"].map(label =>
+                <th role="columnheader" key={label} scope="col">{t(label)}</th>)}</tr></thead>
+              <tbody role="rowgroup">{users.items.map(user => <tr role="row" key={user.id}>
+                <RecordCell label={t("Name")}><bdi>{user.name}</bdi>{user.id === me.id && <small className="record-self">{t("You")}</small>}</RecordCell>
+                <RecordCell label={t("Email")} className="record-wide"><bdi>{user.email}</bdi></RecordCell>
+                <RecordCell label={t("Role")}><select className="select" aria-label={`${t("Role")}: ${user.email}`} value={user.role} disabled={!available}
                   onChange={e => open("role", user, e.target.value)}>
-                  <option value="user">User</option><option value="admin">Administrator</option>
-                </select></td>
-                <td>{user.suspended ? "Suspended" : user.mustChangePassword ? "Recovery required" : "Active"}</td>
-                <td>{date(user.createdAt)}</td><td>{date(user.lastLoginAt)}</td>
-                <td><div className="row">
+                  <option value="user">{t("User")}</option><option value="admin">{t("Administrator")}</option>
+                </select></RecordCell>
+                <RecordCell label={t("Status")}><span className={"badge badge-" + (user.suspended ? "red" : user.mustChangePassword ? "amber" : "green")}>{t(user.suspended ? "Suspended" : user.mustChangePassword ? "Recovery required" : "Active")}</span></RecordCell>
+                <RecordCell label={t("Registered")}>{date(user.createdAt)}</RecordCell><RecordCell label={t("Last login")}>{date(user.lastLoginAt)}</RecordCell>
+                <RecordCell label={t("Actions")} className="record-wide"><div className="row">
                   <button className="btn btn-secondary btn-sm" disabled={!available}
-                    onClick={() => open(user.suspended ? "reactivate" : "suspend", user)}>{user.suspended ? "Reactivate" : "Suspend"}</button>
-                  <button className="btn btn-secondary btn-sm" disabled={!available} onClick={() => open("revoke", user)}>Revoke sessions</button>
+                    onClick={() => open(user.suspended ? "reactivate" : "suspend", user)}>{t(user.suspended ? "Reactivate" : "Suspend")}</button>
+                  <button className="btn btn-secondary btn-sm" disabled={!available} onClick={() => open("revoke", user)}>{t("Revoke sessions")}</button>
                   <button className="btn btn-secondary btn-sm" disabled={!available || !user.hasPassword || user.suspended || overview.modules.recoveryEmail !== "configured"}
-                    onClick={() => open("reset", user)}>Send reset link</button>
-                </div></td>
+                    onClick={() => open("reset", user)}>{t("Send reset link")}</button>
+                </div></RecordCell>
               </tr>)}</tbody>
             </table>
           </div>}
-          <Pager label="Account pages" offset={filters.offset} total={users.total} onChange={offset => setFilters(old => ({ ...old, offset }))} />
+          <Pager label={t("Account pages")} offset={filters.offset} total={users.total} onChange={offset => setFilters(old => ({ ...old, offset }))} />
         </section>
         <section className="card stack">
           <div className="card-head"><h2 className="row"><ScrollText size={20} />{t("Audit log")}</h2></div>
-          <form className="row" onSubmit={event => { event.preventDefault(); setAuditFilters({ q: auditQuery.trim(), offset: 0 }); }}>
-            <label>Search audit log <input className="input" maxLength={100} value={auditQuery} onChange={e => setAuditQuery(e.target.value)} /></label>
-            <button className="btn btn-secondary">Search audit</button>
+          <form className="row filter-bar" onSubmit={event => { event.preventDefault(); setAuditFilters({ q: auditQuery.trim(), offset: 0 }); }}>
+            <label className="filter-query">{t("Search audit log")} <input className="input" maxLength={100} value={auditQuery} onChange={e => setAuditQuery(e.target.value)} /></label>
+            <button className="btn btn-secondary">{t("Search audit")}</button>
           </form>
-          {!audit.items.length ? <p>{t("No administrative actions recorded yet.")}</p> : <div className="table-wrap">
-            <table className="table">
-              <thead><tr>{["Time", "Administrator", "Action", "Target", "Result"].map(label =>
-                <th key={label} scope="col">{t(label)}</th>)}</tr></thead>
-              <tbody>{audit.items.map(entry => <tr key={entry.id}>
-                <td>{date(entry.time)}</td><td>{entry.actor}</td><td>{t(entry.action)}</td>
-                <td>{entry.target}</td><td>{t(entry.result)}</td>
+          {!audit.items.length ? <p>{t("No administrative actions recorded yet.")}</p> : <div className="table-wrap record-wrap admin-audit" tabIndex={0} role="region" aria-label={t("Audit log")}>
+            <table className="table record-table" role="table">
+              <thead role="rowgroup"><tr role="row">{["Time", "Administrator", "Action", "Target", "Result"].map(label =>
+                <th role="columnheader" key={label} scope="col">{t(label)}</th>)}</tr></thead>
+              <tbody role="rowgroup">{audit.items.map(entry => <tr role="row" key={entry.id}>
+                <RecordCell label={t("Time")}>{date(entry.time)}</RecordCell><RecordCell label={t("Administrator")}><bdi>{entry.actor}</bdi></RecordCell><RecordCell label={t("Action")}>{t(entry.action === "revoke_sessions" ? "sessions revoked" : entry.action)}</RecordCell>
+                <RecordCell label={t("Target")} className="record-wide"><bdi>{entry.target}</bdi></RecordCell><RecordCell label={t("Result")}>{t(entry.result === "ok" || entry.result === "success" ? "Succeeded" : entry.result === "failed" ? "Failed" : entry.result)}</RecordCell>
               </tr>)}</tbody>
             </table>
           </div>}
-          <Pager label="Audit pages" offset={auditFilters.offset} total={audit.total}
+          <Pager label={t("Audit pages")} offset={auditFilters.offset} total={audit.total}
             onChange={offset => setAuditFilters(old => ({ ...old, offset }))} />
         </section>
       </>}
-    <Modal open={Boolean(pending)} title={pending ? ACTIONS[pending.action][0] : ""} onClose={close}>
+    <Modal open={Boolean(pending)} title={pending ? t(ACTIONS[pending.action][0]) : ""} onClose={close}>
       {pending && <form className="stack" onSubmit={submit}>
         <p><bdi>{pending.user.email}</bdi>{pending.role ? ` · ${pending.role}` : ""}</p>
-        <p>{ACTIONS[pending.action][1]}</p>
+        <p>{t(ACTIONS[pending.action][1])}</p>
         {actionError && <Alert type="error">{actionError}</Alert>}
-        <PasswordInput label="Current administrator password" autoComplete="current-password" required
+        <PasswordInput label={t("Current administrator password")} autoComplete="current-password" required
           value={password} onChange={e => setPassword(e.target.value)} />
         <div className="row">
           <button type="button" className="btn btn-secondary" onClick={close} disabled={busy}>{t("cancel")}</button>
-          <button className="btn btn-primary" disabled={busy || !password}>Confirm</button>
+          <button className="btn btn-primary" disabled={busy || !password}>{t(busy ? "loading" : "Confirm")}</button>
         </div>
       </form>}
     </Modal>

@@ -6,12 +6,11 @@ import LanguageSelector from "../components/LanguageSelector.jsx";
 import VoiceControls from "../components/VoiceControls.jsx";
 import PslAvatarViewer from "../components/PslAvatarViewer.jsx";
 import { Alert } from "../components/Feedback.jsx";
-import { AvailabilityBadge } from "../components/StatusBadge.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import { useSpeechRecognition } from "../hooks/useSpeechRecognition.js";
 import { useCloudConsent } from "../hooks/useCloudConsent.jsx";
 import { isUrdu } from "../utils/text.js";
-import { SignSequence, useTextTranslation, MAX_INPUT } from "./TextToSign.jsx";
+import { SignSequence, TranslationStatus, TranslationExamples, useTextTranslation, MAX_INPUT } from "./TextToSign.jsx";
 
 export default function VoiceToSign() {
   const { settings, update, t } = useSettings();
@@ -32,6 +31,7 @@ export default function VoiceToSign() {
     // Browser speech recognition may send audio to the browser vendor's online service, so ask first (FR 47).
     const ok = await requestConsent(t("browserSttNotice"));
     if (!ok) return;
+    tr.reset();
     speech.start(lang);
   };
 
@@ -51,14 +51,13 @@ export default function VoiceToSign() {
           <h1>{t("voiceToSign")}</h1>
           <p>{t("Speak one short sentence. Check or edit the transcript, then translate it for the avatar.")}</p>
         </div>
-        <div className="row"><AvailabilityBadge kind="browser" /><AvailabilityBadge kind="backend" /></div>
       </div>
 
       <div className="grid grid-main">
         <div className="card stack">
           <div className="card-head">
             <h2>{t("microphone")}</h2>
-            <LanguageSelector compact value={lang} onChange={(v) => { setLang(v); update({ outputLanguage: v }); }} />
+            <LanguageSelector value={lang} label={t("Message language")} onChange={(v) => { tr.reset(); setLang(v); update({ outputLanguage: v }); }} />
           </div>
           {micPermission === "denied" && <Alert type="error" title={t("Microphone blocked")}>{t("Microphone access is blocked for this site. Allow it from the browser address bar, then try again.")}</Alert>}
           <VoiceControls supported={speech.supported} listening={speech.listening} interim={speech.interim} error={speech.error}
@@ -67,12 +66,17 @@ export default function VoiceToSign() {
           <div>
             <label className="output-label" htmlFor="vts-transcript">{t("Editable transcript")}</label>
             <textarea id="vts-transcript" className={`textarea${isUrdu(speech.transcript) ? " urdu" : ""}`} dir={speech.transcript ? "auto" : lang === "ur" ? "rtl" : "ltr"} rows={4} maxLength={MAX_INPUT}
-              value={speech.transcript} onChange={(e) => speech.setTranscript(e.target.value)} placeholder={speech.supported ? t("Your words appear here. You can also type.") : t("Type your message here.")} />
+              value={speech.transcript} onChange={(e) => {
+                speech.setTranscript(e.target.value);
+                if (tr.state !== "idle") tr.reset();
+              }} placeholder={speech.supported ? t("Your words appear here. You can also type.") : t("Type your message here.")} />
           </div>
+          {!speech.listening && <TranslationExamples language={lang} onSelect={value => { speech.setTranscript(value); tr.reset(); }} />}
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="btn btn-secondary" onClick={clear} disabled={!speech.transcript && tr.state === "idle"}><Eraser size={18} />{t("clear")}</button>
             <button className="btn btn-primary" onClick={translate} disabled={!speech.transcript.trim() || speech.listening || tr.state === "loading"}>{tr.state === "loading" ? <Loader2 size={18} className="spin" /> : <Languages size={18} />}{t("translate")}</button>
           </div>
+          <TranslationStatus state={tr.state} />
           {tr.state === "notConnected" && <Alert type="warning" title={t("Translation service not connected")}>{tr.message}</Alert>}
           {tr.state === "error" && <Alert type="error">{tr.message}</Alert>}
           {tr.state === "done" && <SignSequence items={tr.items} />}
@@ -80,7 +84,7 @@ export default function VoiceToSign() {
 
         <div className="card">
           <div className="card-head"><h2>{t("avatar")}</h2></div>
-          <PslAvatarViewer items={tr.items} connected={tr.state === "done"} />
+          <PslAvatarViewer items={tr.items} connected={tr.state === "done"} loading={tr.state === "loading"} />
         </div>
       </div>
     </div>

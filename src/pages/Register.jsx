@@ -1,3 +1,4 @@
+import CommunicationProfile from "../components/CommunicationProfile.jsx";
 import GoogleSignIn from "../components/GoogleSignIn.jsx";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -22,6 +23,7 @@ export default function Register() {
 
   const submit = async (e) => {
     e.preventDefault();
+    const formElement = e.currentTarget;
     const errs = {
       name: validateName(form.name),
       email: validateEmail(form.email),
@@ -31,7 +33,10 @@ export default function Register() {
     };
     setErrors(errs);
     setFormError("");
-    if (Object.values(errs).some(Boolean)) return;
+    if (Object.values(errs).some(Boolean)) {
+      requestAnimationFrame(() => formElement.querySelector('[aria-invalid="true"]')?.focus());
+      return;
+    }
     setBusy(true);
     try {
       await authService.register(form);
@@ -43,46 +48,27 @@ export default function Register() {
     } finally { setBusy(false); }
   };
 
-  const profiles = [
-    { value: "deaf", title: t("profileDeaf"), hint: t("profileDeafHint") },
-    { value: "hearing", title: t("profileHearing"), hint: t("profileHearingHint") },
-  ];
-
   return (
-    <>
-    <form onSubmit={submit} noValidate>
-      <h2>{t("register")}</h2>
-      <p className="muted">{t("Create your SignSpeakPK account. New accounts have the standard user role.")}</p>
+    <form className="auth-form stack" onSubmit={submit} noValidate>
+      <h1>{t("register")}</h1>
+      <p className="muted">{t("Create your account to start communicating.")}</p>
       {formError && <Alert type="error">{formError}</Alert>}
-      <div style={{ marginTop: 16 }}>
+      <GoogleSignIn />
+      <div className="auth-fields">
         <TextInput label={t("fullName")} autoComplete="name" value={form.name} onChange={set("name")} error={errors.name && t(errors.name)} />
         <TextInput label={t("email")} type="email" autoComplete="email" value={form.email} onChange={set("email")} error={errors.email && t(errors.email)} className="input ltr" />
-        <PasswordInput label={t("password")} autoComplete="new-password" value={form.password} onChange={set("password")} error={errors.password && t(errors.password)} hint={t("At least 8 characters with letters and a number. The final policy is set by the server.")} />
+        <PasswordInput label={t("password")} autoComplete="new-password" value={form.password} onChange={set("password")} error={errors.password && t(errors.password)} hint={t("Use at least 8 characters with letters and a number.")} />
         {form.password && (
           <div style={{ marginTop: -6, marginBottom: 14 }} aria-live="polite">
             <div className="meter"><span style={{ width: `${(strength / 4) * 100}%`, background: strength < 2 ? "var(--red)" : strength < 3 ? "var(--amber)" : "var(--green)" }} /></div>
-            <small>Strength: {["Very weak", "Weak", "Fair", "Good", "Strong"][strength]}</small>
+            <small>{t("Password strength")}: {t(["Very weak", "Weak", "Fair", "Good", "Strong"][strength])}</small>
           </div>
         )}
         <PasswordInput label={t("confirmPassword")} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} error={errors.confirm && t(errors.confirm)} />
-        <fieldset style={{ border: 0, padding: 0, margin: "0 0 14px" }}>
-          <legend className="label" style={{ marginBottom: 8 }}>{t("communicationProfile")}</legend>
-          <div className="choice-grid">
-            {profiles.map((p) => (
-              <label key={p.value} className={`choice${form.profile === p.value ? " selected" : ""}`}>
-                <input type="radio" name="profile" value={p.value} checked={form.profile === p.value} onChange={set("profile")} />
-                <span><strong style={{ display: "block" }}>{p.title}</strong><small>{p.hint}</small></span>
-              </label>
-            ))}
-          </div>
-          {errors.profile && <span className="field-error" role="alert">{t("required")}</span>}
-          <small className="muted" style={{ display: "block", marginTop: 6 }}>{t("profileNote")}</small>
-        </fieldset>
+        <CommunicationProfile value={form.profile} onChange={(profile) => setForm((current) => ({ ...current, profile }))} error={errors.profile} />
       </div>
       <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : <UserPlus size={18} />}{t("register")}</button>
-      <p className="muted" style={{ marginTop: 18, textAlign: "center" }}>{t("haveAccount")} <Link to="/login">{t("signIn")}</Link></p>
+      <p className="muted auth-switch">{t("haveAccount")} <Link to="/login">{t("signIn")}</Link></p>
     </form>
-    <GoogleSignIn />
-    </>
   );
 }

@@ -9,7 +9,7 @@ export default function LanguageSelector({ value, onChange, label, compact = fal
     <div className="row" style={{ gap: 8 }}>
       {!compact && <Languages size={18} aria-hidden="true" className="muted" />}
       {label && !compact && <span className="label">{label}</span>}
-      <Segmented value={value} onChange={onChange} label={label || t("language")} options={[{ value: "en", label: "English" }, { value: "ur", label: "اردو" }]} />
+      <Segmented value={value} onChange={onChange} label={label || t("language")} options={[{ value: "en", label: <span lang="en">English</span> }, { value: "ur", label: <span lang="ur" dir="rtl">اردو</span> }]} />
     </div>
   );
 }

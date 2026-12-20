@@ -37,7 +37,7 @@ export default function GoogleSignIn({ link = false, linked = false }) {
 
   if (!available && !status) return null;
   return (
-    <section className="stack" style={{ marginTop: 16 }}>
+    <section className="stack auth-method">
       {status && <Alert type={status === "linked" && linked ? "success" : "error"}>{t(
         status === "linked" && linked ? "googleLinked" : status === "collision" ? "googleCollision" : "googleFailed"
       )}</Alert>}
@@ -56,9 +56,12 @@ export default function GoogleSignIn({ link = false, linked = false }) {
           <button className="btn btn-secondary" disabled={busy || !password}>{t("googleLink")}</button>
         </form>
       ) : (
-        <button type="button" className="google-signin" onClick={start} disabled={busy}>
-          <img src={googleButton} alt={t("googleSignIn")} />
-        </button>
+        <>
+          <button type="button" className="google-signin" onClick={start} disabled={busy} aria-busy={busy}>
+            <img src={googleButton} alt={t("googleSignIn")} />
+          </button>
+          <div className="method-separator">{t("Or use email")}</div>
+        </>
       ))}
     </section>
   );

@@ -1,3 +1,4 @@
+import CommunicationProfile from "../components/CommunicationProfile.jsx";
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { request, setCsrfToken } from "../services/http.js";
@@ -31,17 +32,9 @@ export default function Onboarding() {
 
   return (
     <form className="card stack" onSubmit={submit}>
+      <h1>{t("communicationProfile")}</h1>
       {error && <Alert type="error">{error}</Alert>}
-      <fieldset>
-        <legend>{t("communicationProfile")}</legend>
-        {["deaf", "hearing"].map((value) => (
-          <label className="choice" key={value}>
-            <input type="radio" name="profile" value={value} checked={profile === value}
-              onChange={() => setProfile(value)} required />
-            {t(value === "deaf" ? "profileDeaf" : "profileHearing")}
-          </label>
-        ))}
-      </fieldset>
+      <CommunicationProfile value={profile} onChange={setProfile} hiddenLegend />
       <div className="row">
         <button className="btn btn-primary" disabled={!profile || busy}>{t("save")}</button>
         <button type="button" className="btn btn-secondary" disabled={busy}

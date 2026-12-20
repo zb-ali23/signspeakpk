@@ -1,8 +1,10 @@
-"""Run against an isolated development stack with simulation enabled."""
+"""Run against an isolated development stack, or use --ui with Vite alone."""
 
 import os
+import sys
 from pathlib import Path
 from tempfile import gettempdir
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
@@ -220,6 +222,186 @@ def run():
         browser.close()
 
 
+def run_ui():
+    expect.set_options(timeout=12000)
+    origin = os.getenv("SSP_BROWSER_ORIGIN", "http://localhost:5173")
+    account = {"id": "test-user", "name": "Browser Fixture", "email": "browser@example.org",
+               "profile": "hearing", "hasPassword": True, "role": "admin"}
+    settings = {"uiLanguage": "en", "outputLanguage": "en", "fontScale": 1}
+    session = {"user": account, "csrfToken": "fixture"}
+    responses = {
+        "/api/auth/google/status": {"available": True, "origin": origin},
+        "/api/health": {"models": {}},
+        "/api/recognition/dev": {"enabled": False},
+        "/api/history": {"items": [], "cursor": None},
+        "/api/vocabulary": {"release": "fixture", "entries": [
+            {"id": "water", "label": "WATER", "type": "static", "category": "Example", "en": "Water", "ur": "پانی", "hasAnimation": True},
+        ]},
+        "/api/admin/overview": {"users": {"total": 1, "active": 1, "suspended": 0, "admins": 1},
+                                "health": {"api": "ok", "database": "ok"},
+                                "modules": {"recoveryEmail": "configured"}},
+        "/api/admin/users": {"items": [account], "total": 1},
+        "/api/admin/audit": {"items": [], "total": 0},
+        "/api/admin/users/test-user/revoke-sessions": {},
+        "/api/avatar/m6-review/translate": {"items": [{"kind": "unsupported", "text": "fixture"}]},
+    }
+    unexpected = []
+    failures = []
+    writes = []
+    pending = []
+    signed_in = False
+    translation_error = False
+
+    def api(route):
+        path = urlsplit(route.request.url).path
+        if path == "/api/auth/me":
+            route.fulfill(json=session if signed_in else {"user": None})
+        elif path == "/api/auth/login":
+            route.fulfill(json=session)
+        elif path == "/api/users/me/settings":
+            if route.request.method == "PATCH":
+                settings.update(route.request.post_data_json)
+            route.fulfill(json={"settings": settings, "consents": {}})
+        elif path == "/api/translate/text-to-sign":
+            if translation_error:
+                route.fulfill(status=503, json={"detail": "Database operation unavailable."})
+            else:
+                route.fulfill(json={"items": [{"kind": "unsupported", "text": "fixture"}]})
+        elif path in responses:
+            if route.request.method == "POST":
+                writes.append((path, bool(route.request.post_data_json.get("confirm"))))
+            route.fulfill(json=responses[path])
+        else:
+            unexpected.append((route.request.method, path))
+            route.fulfill(status=404, json={"detail": "Unexpected fixture request"})
+
+    def fits(page):
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.url
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome", args=[
+            "--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+        ])
+        page = browser.new_page(viewport={"width": 320, "height": 800}, reduced_motion="reduce")
+        page.route("**/api/**", api)
+        page.on("pageerror", lambda error: failures.append(str(error)))
+        page.on("console", lambda message: failures.append(message.text)
+                if message.type == "error" and not (translation_error and "503" in message.text) else None)
+        page.on("response", lambda res: failures.append(f"{res.status} {urlsplit(res.url).path}")
+                if res.status >= 400 and not (res.status == 503 and translation_error) else None)
+        page.goto(origin + "/")
+        page.keyboard.press("Tab")
+        expect(page.get_by_role("link", name="Skip to content")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("main")).to_be_focused()
+        fits(page)
+        page.goto(origin + "/login")
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        expect(page.locator(".google-signin")).to_be_visible()
+        page.get_by_role("button", name="اردو", exact=True).click()
+        expect(page.locator("html")).to_have_attribute("dir", "rtl")
+        password = page.locator("input[autocomplete=current-password]")
+        toggle = page.locator(".input-group button")
+        password.fill("Synthetic passphrase 42")
+        toggle.focus()
+        page.keyboard.press("Space")
+        expect(password).to_have_attribute("type", "text")
+        assert toggle.bounding_box()["x"] > password.bounding_box()["x"]
+        fits(page)
+        page.get_by_role("button", name="English", exact=True).click()
+        page.locator("input[type=email]").fill(account["email"])
+        signed_in = True
+        page.locator("form .btn-primary").click()
+        page.wait_for_url("**/app")
+        menu = page.locator(".menu-btn")
+        menu.focus()
+        page.keyboard.press("Enter")
+        drawer = page.get_by_role("dialog")
+        drawer.get_by_role("link", name="Text to Sign").focus()
+        page.keyboard.press("Enter")
+        expect(drawer).to_have_count(0)
+        expect(page.get_by_role("main")).to_be_focused()
+        text = page.locator("#tts-input")
+        page.get_by_role("button", name="Water", exact=True).click()
+        expect(text).to_have_value("Water")
+        text.fill("Fixture text")
+        translate = page.get_by_role("button", name="Translate", exact=True)
+        page.route("**/api/translate/text-to-sign", lambda route: pending.append(route))
+        translate.click()
+        expect(page.get_by_role("status").filter(has_text="Translating")).to_be_visible()
+        expect(translate).to_be_disabled()
+        pending.pop().fulfill(json={"items": [{"kind": "unsupported", "text": "fixture"}]})
+        page.unroute("**/api/translate/text-to-sign")
+        expect(page.get_by_role("status").filter(has_text="Translated")).to_be_visible()
+        page.get_by_role("button", name="Load 3D avatar").click()
+        expect(page.locator("canvas")).to_be_visible(timeout=20000)
+        page.get_by_role("button", name="Run rig test").click()
+        page.get_by_role("button", name="Play", exact=True).click()
+        expect(page.get_by_role("button", name="Pause", exact=True)).to_be_visible()
+        fits(page)
+        text.fill("Edited fixture")
+        expect(page.get_by_role("status").filter(has_text="Ready")).to_be_visible()
+        expect(page.get_by_text("Unsupported: 1", exact=True)).to_have_count(0)
+        translation_error = True
+        page.get_by_role("button", name="Translate", exact=True).click()
+        expect(page.get_by_role("alert")).to_contain_text("Database operation unavailable")
+        expect(text).to_have_value("Edited fixture")
+        translation_error = False
+
+        page.goto(origin + "/app/voice-to-sign")
+        page.locator("#vts-transcript").fill("Typed transcript")
+        page.get_by_role("button", name="Translate", exact=True).click()
+        expect(page.get_by_role("status").filter(has_text="Translated")).to_be_visible()
+        page.goto(origin + "/app/admin/accounts")
+        users = page.get_by_role("region", name="Users")
+        action = users.get_by_role("button", name="Revoke sessions")
+        expect(action).to_be_visible()
+        assert users.evaluate("(node) => node.scrollWidth <= node.clientWidth")
+        action.focus()
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog")
+        expect(dialog.locator("input")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(users.get_by_role("button", name="Revoke sessions")).to_be_focused()
+        assert not writes
+        page.goto(origin + "/app/m6-review")
+        page.locator("#m6-clips").set_input_files({"name": "bad.json", "mimeType": "application/json", "buffer": b"{}"})
+        expect(page.get_by_role("alert")).to_contain_text("bad.json")
+        page.get_by_role("button", name="Map prototype text").click()
+        expect(page.get_by_role("status").filter(has_text="Prototype mapping ready.")).to_be_visible()
+        page.goto(origin + "/app/settings")
+        page.get_by_role("button", name="اردو", exact=True).first.click()
+        expect(page.locator("html")).to_have_attribute("dir", "rtl")
+        for width in (320, 390, 768, 1440):
+            page.set_viewport_size({"width": width, "height": 800})
+            for path in ("", "/recognition", "/text-to-sign", "/voice-to-sign", "/video-call",
+                         "/history", "/vocabulary", "/profile", "/settings", "/feedback", "/admin/accounts"):
+                page.goto(origin + "/app" + path)
+                expect(page.get_by_role("heading", level=1), f"{width}px {page.url}").to_be_visible()
+                fits(page)
+        expect(menu).to_be_hidden()
+        expect(page.get_by_text("صارفین تلاش کریں", exact=True)).to_be_visible()
+        page.set_viewport_size({"width": 320, "height": 800})
+        page.goto(origin + "/app/vocabulary")
+        vocabulary = page.locator(".table-wrap")
+        vocabulary.focus()
+        expect(vocabulary).to_be_focused()
+        assert vocabulary.evaluate("(node) => node.scrollWidth <= node.clientWidth")
+        expect(vocabulary.get_by_role("cell", name="WATER", exact=True)).to_be_visible()
+        fits(page)
+        settings["fontScale"] = 1.25
+        page.goto(origin + "/app/settings")
+        expect(page.locator("html")).to_have_css("font-size", "20px")
+        fits(page)
+        account["role"] = "user"
+        page.goto(origin + "/app/admin/accounts")
+        expect(page).to_have_url(origin + "/unauthorized")
+        assert not unexpected, unexpected
+        assert not failures, failures
+        browser.close()
+    print("PASS: keyboard and RTL navigation, reflow, translation and playback, M6 mapping, admin dialog and route guard")
+
+
 if __name__ == "__main__":
-    run()
+    (run_ui if "--ui" in sys.argv else run)()
 

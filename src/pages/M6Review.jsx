@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import LocalFilePicker from "../components/LocalFilePicker.jsx";
+import { checkDraftFiles } from "../avatar/reviewFiles.js";
 import LanguageSelector from "../components/LanguageSelector.jsx";
 import PslAvatarViewer from "../components/PslAvatarViewer.jsx";
+import { useSettings } from "../contexts/SettingsContext.jsx";
 import { request } from "../services/http.js";
 import { MAX_INPUT, SignSequence } from "./TextToSign.jsx";
 
 const CONVERSATION = "Hello. How are you? I am fine, thank you. I am a student. I am learning sign language. Nice to meet you. Goodbye.";
 
 export default function M6Review() {
+  const { t } = useSettings();
   const [text, setText] = useState(CONVERSATION);
   const [language, setLanguage] = useState("en");
   const [selection, setSelection] = useState([]);
@@ -14,6 +18,20 @@ export default function M6Review() {
   const [matches, setMatches] = useState([]);
   const [status, setStatus] = useState("");
   const generation = useRef(0);
+  const fileVersion = useRef(0);
+  const [fileError, setFileError] = useState([]);
+  const [filesBusy, setFilesBusy] = useState(false);
+
+  async function selectClips(files) {
+    const version = ++fileVersion.current;
+    setFilesBusy(true);
+    const { accepted, rejected } = await checkDraftFiles(files);
+    if (version !== fileVersion.current) return;
+    setSelection(accepted);
+    setFileError(rejected);
+    setFilesBusy(false);
+  }
+
 
   useEffect(() => {
     const urls = Object.fromEntries(selection.map(file => [file.name, URL.createObjectURL(file)]));
@@ -24,6 +42,8 @@ export default function M6Review() {
   const items = useMemo(() => matches.map(item => item.kind === "sign" ? {
     ...item, clipUrl: clipUrls[item.signId + ".json"],
   } : item), [matches, clipUrls]);
+
+  const missing = [...new Set(items.filter(item => item.kind === "sign" && !item.clipUrl).map(item => item.text))];
 
   function edit(nextText, nextLanguage) {
     generation.current++;
@@ -52,33 +72,32 @@ export default function M6Review() {
 
   return <div className="stack" style={{ gap: 20 }}>
     <div className="page-head"><div>
-      <h1>Private M6 prototype</h1>
-      <p>All seven animations passed visual review. Fluent signer review and publication permission are pending.</p>
+      <h1>{t("Private M6 prototype")}</h1>
+      <p>{t("All seven animations passed visual review. Fluent signer review and publication permission are pending.")}</p>
     </div></div>
     <div className="grid grid-main">
       <form className="card stack" onSubmit={translate}>
-        <label htmlFor="m6-clips">Local draft clips</label>
-        <input id="m6-clips" type="file" accept=".json" multiple style={{ maxWidth: "100%" }}
-          onChange={event => setSelection([...new Map([...event.target.files]
-            .filter(file => /^[a-z0-9-]+\.json$/.test(file.name))
-            .map(file => [file.name, file])).values()])} />
-        <small>Select the seven clip JSONs from avatar-authoring/drafts. The files stay on this device.</small>
-        <LanguageSelector compact value={language} onChange={next => edit(text, next)} />
-        <label htmlFor="m6-text">Prototype text</label>
+        <LocalFilePicker id="m6-clips" label={t("Local draft clips")} accept=".json" count={selection.length}
+          hint={t("Select the seven clip JSONs from avatar-authoring/drafts. The files stay on this device.")}
+          onPick={selectClips} />
+        {filesBusy && <p role="status">{t("Checking draft files")}</p>}
+        {fileError.length > 0 && <p className="field-error" role="alert">{t("Invalid or unsupported draft files:")} <bdi>{fileError.join(", ")}</bdi></p>}
+        <LanguageSelector value={language} label={t("Message language")} onChange={next => edit(text, next)} />
+        <label className="label" htmlFor="m6-text">{t("Prototype text")}</label>
         <textarea id="m6-text" className="textarea" dir="auto" rows={5} maxLength={MAX_INPUT}
           value={text} onChange={event => edit(event.target.value, language)} />
         <div className="row">
-          <button className="btn btn-primary" disabled={!text.trim()}>Map prototype text</button>
-          <button type="button" className="btn btn-secondary" onClick={() => edit(CONVERSATION, "en")}>Use demo conversation</button>
+          <button className="btn btn-primary" disabled={filesBusy || !text.trim() || status === "Mapping prototype phrases."}>{t("Map prototype text")}</button>
+          <button type="button" className="btn btn-secondary" onClick={() => edit(CONVERSATION, "en")}>{t("Use demo conversation")}</button>
         </div>
-        <p role="status">{status}</p>
-        <a href="/scripts/avatar-review.html">Open synchronized reference review</a>
+        <p role="status">{status && t(status)}</p>
+        <a href="/scripts/avatar-review.html">{t("Open synchronized reference review")}</a>
       </form>
       <section className="card stack">
-        <h2>Prototype playback</h2>
+        <h2>{t("Prototype playback")}</h2>
         <SignSequence items={items} />
-        {items.some(item => item.kind === "sign" && !item.clipUrl) &&
-          <p role="status">Select the local clip files for matched phrases to play them.</p>}
+        {missing.length > 0 &&
+          <p role="status" className="muted">{t("Missing local clips:")} <bdi>{missing.join(", ")}</bdi></p>}
         <PslAvatarViewer items={items} connected={items.length > 0} compact />
       </section>
     </div>

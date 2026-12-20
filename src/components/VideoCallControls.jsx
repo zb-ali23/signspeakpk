@@ -4,10 +4,18 @@ import { useSettings } from "../contexts/SettingsContext.jsx";
 export default function VideoCallControls({ micOn, camOn, onMic, onCam, onEnd, canEnd }) {
   const { t } = useSettings();
   return (
-    <div className="row" style={{ justifyContent: "center", gap: 14 }}>
-      <button className={`round-btn${micOn ? "" : " off"}`} onClick={onMic} aria-pressed={!micOn} aria-label={micOn ? t("mute") : t("unmute")} title={micOn ? t("mute") : t("unmute")}>{micOn ? <Mic size={22} /> : <MicOff size={22} />}</button>
-      <button className={`round-btn${camOn ? "" : " off"}`} onClick={onCam} aria-pressed={!camOn} aria-label={camOn ? t("cameraOff") : t("cameraOn")} title={camOn ? t("cameraOff") : t("cameraOn")}>{camOn ? <Video size={22} /> : <VideoOff size={22} />}</button>
-      <button className="round-btn end" onClick={onEnd} disabled={!canEnd} aria-label={t("endCall")} title={t("endCall")}><PhoneOff size={22} /></button>
+    <div className="row" style={{ justifyContent: "center" }}>
+      <button className="btn btn-secondary" type="button" onClick={onMic}>
+        {micOn ? <Mic size={18} aria-hidden="true" /> : <MicOff size={18} aria-hidden="true" />}
+        {t(micOn ? "mute" : "unmute")}
+      </button>
+      <button className="btn btn-secondary" type="button" onClick={onCam}>
+        {camOn ? <Video size={18} aria-hidden="true" /> : <VideoOff size={18} aria-hidden="true" />}
+        {t(camOn ? "cameraOff" : "cameraOn")}
+      </button>
+      <button className="btn btn-danger" type="button" onClick={onEnd} disabled={!canEnd}>
+        <PhoneOff size={18} aria-hidden="true" />{t("endCall")}
+      </button>
     </div>
   );
 }

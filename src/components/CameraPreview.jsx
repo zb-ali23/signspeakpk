@@ -4,7 +4,7 @@ import { forwardRef } from "react";
 import { CameraOff, Camera } from "lucide-react";
 import { MEDIA_ERROR_TEXT } from "../hooks/useMediaDevices.js";
 
-const CameraPreview = forwardRef(function CameraPreview({ state, error, overlayTop, overlayBottom, label, muted = true }, ref) {
+const CameraPreview = forwardRef(function CameraPreview({ state, error, overlayTop, label, muted = true }, ref) {
   const { t } = useSettings();
   const description = label || t("Camera preview");
   return (
@@ -21,7 +21,6 @@ const CameraPreview = forwardRef(function CameraPreview({ state, error, overlayT
         </div>
       )}
       {overlayTop && <div className="overlay-top">{overlayTop}</div>}
-      {overlayBottom && <div className="overlay-bottom">{overlayBottom}</div>}
     </div>
   );
 });

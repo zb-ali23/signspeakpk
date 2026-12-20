@@ -1,8 +1,8 @@
+import RecordCell from "../components/RecordCell.jsx";
 // Supported vocabulary list (SRS FR 46). Shows exactly what the deployed release supports, nothing more.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Search } from "lucide-react";
 import { Alert, EmptyState, PageLoader } from "../components/Feedback.jsx";
-import { AvailabilityBadge } from "../components/StatusBadge.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import { getVocabulary } from "../services/vocabularyService.js";
 
@@ -32,17 +32,16 @@ export default function Vocabulary() {
           <h1>{t("vocabulary")}</h1>
           <p>{t("The signs and phrases supported by the deployed release, with their Urdu and English text and avatar availability.")}</p>
         </div>
-        <AvailabilityBadge kind="backend" />
       </div>
 
       {error ? (
         <Alert type="warning" title={t("Vocabulary not available")} action={<button className="btn btn-secondary btn-sm" onClick={load}>{t("retry")}</button>}>
-          {error.code === "not_configured" ? t("The backend address is not configured.") : t("The vocabulary service could not be reached.")} The supported list is published by the backend with each tested model release, so it is not shown until the backend is connected.
+          {error.code === "not_configured" ? t("The backend address is not configured.") : t("The vocabulary service could not be reached.")}
         </Alert>
       ) : data === null ? <PageLoader /> : (
         <div className="card">
           <div className="card-head">
-            <h2>Release {data.release || "unknown"} <small className="muted">({data.entries?.length || 0} entries)</small></h2>
+            <h2>{t("Release")} <bdi>{data.release || t("Unknown")}</bdi> <small className="muted">({data.entries?.length || 0} {t("entries")})</small></h2>
             <div className="row">
               <div className="input-group" style={{ position: "relative" }}>
                 <Search size={16} style={{ position: "absolute", insetInlineStart: 10, top: 12, color: "var(--muted)" }} aria-hidden="true" />
@@ -54,18 +53,18 @@ export default function Vocabulary() {
             </div>
           </div>
           {!entries.length ? <EmptyState icon={BookOpen} title={t("No matching entries")} /> : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>{t("Sign")}</th><th>{t("Type")}</th><th>{t("Category")}</th><th>{t("English")}</th><th>{t("Urdu")}</th><th>{t("Avatar")}</th></tr></thead>
-                <tbody>
+            <div className="table-wrap record-wrap table-wrap-readable" tabIndex={0} role="region" aria-label={t("vocabulary")}>
+              <table className="table record-table" role="table">
+                <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{t("Sign")}</th><th role="columnheader" scope="col">{t("Type")}</th><th role="columnheader" scope="col">{t("Category")}</th><th role="columnheader" scope="col">{t("English")}</th><th role="columnheader" scope="col">{t("Urdu")}</th><th role="columnheader" scope="col">{t("Avatar")}</th></tr></thead>
+                <tbody role="rowgroup">
                   {entries.map((e) => (
-                    <tr key={e.id || e.label}>
-                      <td><strong>{e.label}</strong></td>
-                      <td>{e.type}</td>
-                      <td>{e.category || ""}</td>
-                      <td>{e.en}</td>
-                      <td className="urdu rtl">{e.ur}</td>
-                      <td>{e.hasAnimation ? <span className="badge badge-green">{t("Available")}</span> : <span className="badge badge-gray">{t("Not yet")}</span>}</td>
+                    <tr role="row" key={e.id || e.label}>
+                      <RecordCell label={t("Sign")}><strong>{e.label}</strong></RecordCell>
+                      <RecordCell label={t("Type")}>{t(e.type === "static" ? "Static" : e.type === "dynamic" ? "Dynamic" : e.type)}</RecordCell>
+                      <RecordCell label={t("Category")}>{e.category || ""}</RecordCell>
+                      <RecordCell label={t("English")} lang="en" dir="ltr">{e.en}</RecordCell>
+                      <RecordCell label={t("Urdu")} lang="ur" dir="rtl">{e.ur}</RecordCell>
+                      <RecordCell label={t("Avatar")}>{e.hasAnimation ? <span className="badge badge-green">{t("Available")}</span> : <span className="badge badge-gray">{t("No clip")}</span>}</RecordCell>
                     </tr>
                   ))}
                 </tbody>

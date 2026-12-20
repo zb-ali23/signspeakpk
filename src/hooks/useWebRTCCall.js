@@ -9,6 +9,7 @@ export function useWebRTCCall() {
   const signaling = useRef(null);
   const pcRef = useRef(null);
   const localStream = useRef(null);
+  const mediaRequest = useRef(null);
   const localVideo = useRef(null);
   const remoteVideo = useRef(null);
   const callIdRef = useRef(null);
@@ -17,6 +18,7 @@ export function useWebRTCCall() {
   const [signalState, setSignalState] = useState("disconnected");
   const [callState, setCallState] = useState("idle"); // idle | calling | incoming | connecting | connected | ended | failed
   const [incoming, setIncoming] = useState(null);
+  const [hasLocalMedia, setHasLocalMedia] = useState(false);
   const [mediaError, setMediaError] = useState(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
@@ -25,18 +27,41 @@ export function useWebRTCCall() {
   const [startedAt, setStartedAt] = useState(null);
   const [message, setMessage] = useState("");
 
-  const ensureLocal = useCallback(async () => {
-    if (localStream.current) return localStream.current;
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      localStream.current = s;
-      if (localVideo.current) { localVideo.current.srcObject = s; localVideo.current.play().catch(() => {}); }
-      setMediaError(null);
-      return s;
-    } catch (e) {
-      setMediaError(mediaErrorKey(e));
-      return null;
-    }
+  const ensureLocal = useCallback(() => {
+    if (localStream.current) return Promise.resolve(localStream.current);
+    if (mediaRequest.current) return mediaRequest.current;
+    const pending = Promise.resolve().then(() => navigator.mediaDevices.getUserMedia({ video: true, audio: true }))
+      .then(stream => {
+        if (mediaRequest.current !== pending) {
+          stream.getTracks().forEach(track => track.stop());
+          return null;
+        }
+        localStream.current = stream;
+        if (localVideo.current) {
+          localVideo.current.srcObject = stream;
+          localVideo.current.play().catch(() => {});
+        }
+        setHasLocalMedia(true);
+        setMediaError(null);
+        return stream;
+      }).catch(error => {
+        if (mediaRequest.current === pending) setMediaError(mediaErrorKey(error));
+        return null;
+      }).finally(() => {
+        if (mediaRequest.current === pending) mediaRequest.current = null;
+      });
+    mediaRequest.current = pending;
+    return pending;
+  }, []);
+
+  const stopLocalMedia = useCallback(() => {
+    mediaRequest.current = null;
+    localStream.current?.getTracks().forEach(track => track.stop());
+    localStream.current = null;
+    if (localVideo.current) localVideo.current.srcObject = null;
+    setHasLocalMedia(false);
+    setCamOn(true);
+    setMicOn(true);
   }, []);
 
   const closePeer = useCallback(() => {
@@ -55,7 +80,7 @@ export function useWebRTCCall() {
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       if (s === "connected") { setCallState("connected"); setStartedAt(Date.now()); setMessage(""); }
-      if (s === "failed") { setCallState("failed"); setMessage("The media connection failed. A TURN server may be needed on this network."); }
+      if (s === "failed") { setCallState("failed"); setMessage("The call connection failed. Check your network and try again."); }
       if (s === "disconnected") setMessage("Connection interrupted. Waiting to reconnect.");
     };
     pcRef.current = pc;
@@ -71,19 +96,20 @@ export function useWebRTCCall() {
 
   const endLocal = useCallback((reason = "") => {
     closePeer();
+    stopLocalMedia();
     setCallState("ended");
     setStartedAt(null);
     setIncoming(null);
     callIdRef.current = null;
     if (reason) setMessage(reason);
-  }, [closePeer]);
+  }, [closePeer, stopLocalMedia]);
 
   useEffect(() => {
     const sc = new SignalingClient();
     signaling.current = sc;
     const offs = [
       sc.on("state", ({ state }) => setSignalState(state)),
-      sc.on("incoming", (m) => { callIdRef.current = m.callId; setIncoming(m); setCallState("incoming"); }),
+      sc.on("incoming", (m) => { callIdRef.current = m.callId; setIncoming(m); setCaptions([]); setAvatarItems([]); setCallState("incoming"); }),
       sc.on("accepted", async (m) => {
         callIdRef.current = m.callId;
         setCallState("connecting");
@@ -109,19 +135,23 @@ export function useWebRTCCall() {
       sc.on("rejected", () => endLocal("The call was declined.")),
       sc.on("unavailable", () => endLocal("The user is offline or did not answer.")),
       sc.on("hangup", () => endLocal("The other participant ended the call.")),
-      sc.on("caption", (m) => setCaptions((c) => [...c.slice(-49), { id: `${Date.now()}-${c.length}`, from: m.from, text: m.text, source: m.source, time: Date.now() }])),
+      sc.on("caption", (m) => {
+        if (typeof m.text === "string") setCaptions((c) => [...c.slice(-49), { id: `${Date.now()}-${c.length}`, from: m.from, text: m.text, source: m.source, time: Date.now() }]);
+      }),
       sc.on("avatar", (m) => setAvatarItems(m.items || [])),
     ];
     setSignalState(sc.state);
     sc.connect();
-    return () => { offs.forEach((off) => off()); sc.disconnect(); closePeer(); localStream.current?.getTracks().forEach((t) => t.stop()); localStream.current = null; };
-  }, [createPeer, flushIce, endLocal, closePeer]);
+    return () => { offs.forEach((off) => off()); sc.disconnect(); closePeer(); stopLocalMedia(); };
+  }, [createPeer, flushIce, endLocal, closePeer, stopLocalMedia]);
 
   const startCall = useCallback(async (to) => {
     setMessage("");
     const s = await ensureLocal();
     if (!s) return false;
     if (!signaling.current?.send({ type: "call", to })) { setMessage("The signaling server is not connected, so the call cannot be placed."); return false; }
+    setCaptions([]);
+    setAvatarItems([]);
     setCallState("calling");
     return true;
   }, [ensureLocal]);
@@ -154,5 +184,5 @@ export function useWebRTCCall() {
 
   const reconnectSignal = useCallback(() => signaling.current?.connect(), []);
 
-  return { localVideo, remoteVideo, signalState, callState, incoming, mediaError, micOn, camOn, captions, avatarItems, startedAt, message, ensureLocal, startCall, accept, reject, hangup, toggleMic, toggleCam, reconnectSignal };
+  return { localVideo, remoteVideo, signalState, callState, incoming, mediaError, hasLocalMedia, micOn, camOn, captions, avatarItems, startedAt, message, ensureLocal, stopLocalMedia, startCall, accept, reject, hangup, toggleMic, toggleCam, reconnectSignal };
 }

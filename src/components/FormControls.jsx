@@ -30,9 +30,9 @@ export function PasswordInput({ label, error, hint, id: givenId, ...props }) {
   const { t } = useSettings();
   return (
     <FormField label={label} error={error} hint={hint} id={id}>
-      <div className="input-group">
+      <div className="input-group" dir="ltr">
         <input id={id} type={show ? "text" : "password"} className="input ltr" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} {...props} />
-        <button type="button" className="icon-btn" onClick={() => setShow((s) => !s)} aria-label={show ? t("hidePassword") : t("showPassword")} aria-pressed={show}>
+        <button type="button" className="icon-btn" onClick={() => setShow((s) => !s)} aria-label={t("showPassword")} aria-pressed={show} disabled={props.disabled}>
           {show ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
       </div>

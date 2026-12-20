@@ -31,11 +31,12 @@ export default function Feedback() {
 
   const submit = async (e) => {
     e.preventDefault();
+    const formElement = e.currentTarget;
     const errs = {};
     if (!form.message.trim()) errs.message = t("required");
-    else if (form.message.trim().length < 10) errs.message = "Please describe the issue in at least 10 characters.";
+    else if (form.message.trim().length < 10) errs.message = t("Please describe the issue in at least 10 characters.");
     setErrors(errs);
-    if (Object.keys(errs).length) return;
+    if (Object.keys(errs).length) { formElement.querySelector("textarea")?.focus(); return; }
     setBusy(true); setFailure("");
     try {
       await feedbackService.submit(user.id, form);
@@ -55,20 +56,20 @@ export default function Feedback() {
           <p>{t("Report a wrong translation or a problem. Feedback helps the team review the vocabulary and the application.")}</p>
         </div>
       </div>
-      {DEV_MOCKS && <Alert type="warning" title="Development storage">In development mock mode, feedback is saved in this browser only.</Alert>}
+      {DEV_MOCKS && <Alert type="warning" title={t("Development storage")}>{t("In development mock mode, feedback is saved in this browser only.")}</Alert>}
       {sent && <Alert type="success" title={t("Feedback submitted")}>{t("Thank you. You can send another message below.")}</Alert>}
       {failure && <Alert type="error">{failure}</Alert>}
       <form className="card stack" onSubmit={submit} noValidate>
         <FormField label={t("Category")} id="fb-cat">
           <select id="fb-cat" className="select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-            {CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {CATEGORIES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
           </select>
         </FormField>
-        <FormField label={t("Message")} id="fb-msg" error={errors.message} hint={`${form.message.length} / ${MAX}`}>
-          <textarea id="fb-msg" className="textarea" rows={6} maxLength={MAX} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} aria-invalid={Boolean(errors.message)} placeholder={t("What happened, and what did you expect?")} />
+        <FormField label={t("Message")} id="fb-msg" error={errors.message} hint={<bdi>{form.message.length} / {MAX}</bdi>}>
+          <textarea id="fb-msg" className="textarea" dir="auto" rows={6} maxLength={MAX} value={form.message} onChange={(e) => { setSent(false); setForm({ ...form, message: e.target.value }); }} aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? "fb-msg-error" : "fb-msg-hint"} placeholder={t("What happened, and what did you expect?")} />
         </FormField>
         <FormField label={t("Session reference (optional)")} id="fb-ses" hint={t("Do not include passwords or personal details.")}>
-          <input id="fb-ses" className="input" value={form.sessionId} onChange={(e) => setForm({ ...form, sessionId: e.target.value })} />
+          <input id="fb-ses" className="input" aria-describedby="fb-ses-hint" value={form.sessionId} onChange={(e) => setForm({ ...form, sessionId: e.target.value })} />
         </FormField>
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button className="btn btn-primary" disabled={busy}>{busy ? <Loader2 size={18} className="spin" /> : <Send size={18} className="flip-rtl" />}{t("submit")}</button>

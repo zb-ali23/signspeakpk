@@ -11,14 +11,24 @@ import { useSettings } from "../contexts/SettingsContext.jsx";
 export default function AppLayout() {
   const [open, setOpen] = useState(false);
   const drawer = useRef(null);
+  const main = useRef(null);
   const { logout } = useAuth();
   const { t } = useSettings();
   const nav = useNavigate();
   const { pathname } = useLocation();
-  const current = [...NAV, { to: "/app/profile", key: "profile" }, { to: "/app/settings", key: "settings" }, { to: "/app/admin/accounts", key: "accounts" }]
-    .filter((n) => pathname === n.to || (n.to !== "/app" && pathname.startsWith(n.to)))
-    .sort((a, b) => b.to.length - a.to.length)[0];
+  const previousPath = useRef(pathname);
+  const current = [...NAV, { to: "/app/profile", key: "profile" }, { to: "/app/settings", key: "settings" },
+    { to: "/app/admin/accounts", key: "accounts" }, { to: "/app/change-password", key: "changePassword" },
+    { to: "/app/m6-review", key: "Private M6 prototype" }].find((item) => item.to === pathname);
+  const title = t(current?.key || "Page not found");
   const { notify } = useToast();
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    drawer.current?.close();
+    main.current?.focus();
+    window.scrollTo(0, 0);
+  }, [pathname]);
   useEffect(() => {
     const mobile = window.matchMedia("(max-width: 960px)");
     const closeOnResize = (event) => { if (!event.matches) drawer.current?.close(); };
@@ -60,8 +70,8 @@ export default function AppLayout() {
           <Sidebar onClose={closeDrawer} onNavigate={closeDrawer} onLogout={doLogout} />
         </dialog>
         <div className="main">
-          <Navbar onMenu={openDrawer} menuOpen={open} title={current ? t(current.key) : t("dashboard")} />
-          <main id="main" className="content" tabIndex={-1}>
+          <Navbar onMenu={openDrawer} menuOpen={open} />
+          <main id="main" className="content" ref={main} tabIndex={-1} aria-label={title}>
             <Suspense fallback={<PageLoader label={t("loading")} />}>
               <Outlet />
             </Suspense>

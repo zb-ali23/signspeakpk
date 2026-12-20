@@ -3,13 +3,13 @@ import { Link } from "react-router-dom";
 // The webcam preview is real. Recognition results come only from the backend; when no model is
 // connected the screen says so and produces no labels, sentences or confidence values.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, Play, Square, CheckCheck, ShieldCheck, AlertTriangle, FlaskConical, ListOrdered } from "lucide-react";
+import { Camera, CameraOff, Play, Square, CheckCheck, ShieldCheck, FlaskConical, ListOrdered } from "lucide-react";
 import CameraPreview from "../components/CameraPreview.jsx";
-import TranslationOutput from "../components/TranslationOutput.jsx";
+import TranslationOutput, { LatestSign } from "../components/TranslationOutput.jsx";
 import LanguageSelector from "../components/LanguageSelector.jsx";
 import { Segmented } from "../components/FormControls.jsx";
 import { Alert } from "../components/Feedback.jsx";
-import { StateBadge, AvailabilityBadge } from "../components/StatusBadge.jsx";
+import { StateBadge } from "../components/StatusBadge.jsx";
 import { useCamera } from "../hooks/useCamera.js";
 import { useMediaDevices } from "../hooks/useMediaDevices.js";
 import { useSettings } from "../contexts/SettingsContext.jsx";
@@ -298,7 +298,6 @@ export default function Recognition() {
           <h1>{t("recognition")}</h1>
           <p>{t("recognitionIntro")}</p>
         </div>
-        <div className="row"><AvailabilityBadge kind="browser" /><AvailabilityBadge kind="model" /></div>
       </div>
 
       <div className="grid grid-main">
@@ -309,69 +308,51 @@ export default function Recognition() {
                 <span className="label">{t("recognitionMode")}</span>
                 <Segmented value={mode} onChange={changeMode} label={t("recognitionMode")} options={[{ value: "alphabet", label: t("modeAlphabet") }, { value: "conversation", label: t("modeConversation") }]} />
               </div>
-              <StateBadge tone={TONE[status]}>{t(`st_${status}`)}</StateBadge>
+              <span role="status"><StateBadge tone={TONE[status]}>{t(`st_${status}`)}</StateBadge></span>
             </div>
             <CameraPreview ref={cam.videoRef} state={cam.state} error={cam.error}
               overlayTop={cam.state === "on" && <>
                 <span className="pill-dark">{running ? <><span className="live-dot" /> {t("Live")}</> : t("Preview")}</span>
                 <span className="pill-dark">{mode === "alphabet" ? t("modeAlphabet") : t("modeConversation")}</span>
-              </>}
-              overlayBottom={notConnected && <div className="model-banner"><AlertTriangle size={18} color="#fbbf24" /><div><strong>{t("modelNotConnected")}</strong><div style={{ fontSize: "0.8rem", color: "#cbd5e1" }}>{t("No signs are recognized until the trained model and recognition service are connected.")}</div></div></div>} />
-            <div className="row-between" style={{ marginTop: 14 }}>
+              </>} />
+            <LatestSign latest={latest} emptyText={notConnected ? t("modelNotConnected") : t("acceptedSigns")} />
+            {cam.state !== "on" && <p className="muted camera-instruction">{t("Turn on your camera and keep your hands in frame.")}</p>}
+            <div className="row-between camera-actions">
               <div className="row">
                 {cam.state !== "on" ? (
-                  <button className="btn btn-secondary" onClick={startCamera} disabled={cam.state === "starting"}><Camera size={18} />{t("startCamera")}</button>
+                  <button className="btn btn-primary" onClick={startCamera} disabled={cam.state === "starting"}><Camera size={18} />{t("startCamera")}</button>
                 ) : (
                   <button className="btn btn-secondary" onClick={stopCamera}><CameraOff size={18} />{t("stopCamera")}</button>
                 )}
                 {!running ? (
-                  <button className="btn btn-primary" onClick={startRecognition} disabled={status === S.CONNECTING}><Play size={18} />{t("startRecognition")}</button>
+                  <button className={cam.state === "on" ? "btn btn-primary" : "btn btn-secondary"} onClick={startRecognition} disabled={status === S.CONNECTING}><Play size={18} />{t("startRecognition")}</button>
                 ) : (
                   <button className="btn btn-danger" onClick={stopRecognition}><Square size={16} />{t("stopRecognition")}</button>
                 )}
                 <button className="btn btn-navy" onClick={finishPhrase} disabled={!sequence.length || busy || !sentenceConsentService}><CheckCheck size={18} />{t("finishPhrase")}</button>
               </div>
+            </div>
+            <details className="camera-options">
+              <summary>{t("Camera options")}</summary>
               <label className="row" style={{ gap: 8 }}>
                 <span className="label">{t("camera")}</span>
                 <select className="select" style={{ width: 200 }} value={settings.cameraId} onChange={(e) => { update({ cameraId: e.target.value }); if (cam.state === "on") cam.start(e.target.value); }}>
                   <option value="">{t("defaultCamera")}</option>
-                  {cameras.map((c, i) => <option key={c.deviceId || i} value={c.deviceId}>{c.label || `Camera ${i + 1}`}</option>)}
+                  {cameras.map((c, i) => <option key={c.deviceId || i} value={c.deviceId}>{c.label || `${t("camera")} ${new Intl.NumberFormat(settings.uiLanguage).format(i + 1)}`}</option>)}
                 </select>
               </label>
-            </div>
-            <p className="muted row" style={{ gap: 8, marginTop: 12, marginBottom: 0, fontSize: "0.86rem" }}><ShieldCheck size={16} color="var(--green)" />{t("privacyNotice")}</p>
+              <p className="muted row" style={{ gap: 8, marginTop: 8, marginBottom: 0, fontSize: "0.86rem" }}><ShieldCheck size={16} color="var(--green)" />{t("privacyNotice")}</p>
+            </details>
           </div>
-
-          {notConnected && (
-            <Alert type="warning" title={t("modelNotConnected")}>
-              {backendInfo?.reason === "notConfigured" && t("The backend address (VITE_API_BASE_URL) is not configured.")}
-              {backendInfo?.reason === "unreachable" && t("The recognition server could not be reached.")}
-              {backendInfo?.reason === "modelNotLoaded" && t("The server is reachable but reports that no tested model is loaded.")}
-              {backendInfo?.reason === "noStream" && t("The real time channel (VITE_SIGNALING_URL) is not configured, so frames cannot be streamed.")}
-              {" "}{t("The camera preview still works so you can check lighting and framing.")}
-            </Alert>
-          )}
-
-          {simulation && (
-            <div className="card" style={{ borderStyle: "dashed", borderColor: "#d9a441" }}>
-              <div className="row" style={{ gap: 8, marginBottom: 8 }}><FlaskConical size={18} color="var(--amber)" /><strong>{t("developmentTest")}</strong><span className="badge badge-amber">DEV</span></div>
-              <p className="muted" style={{ fontSize: "0.88rem" }}>{t("developmentTestHint")}</p>
-              <form className="row" onSubmit={addDevLabel}>
-                <input className="input" style={{ maxWidth: 260 }} value={devLabel} onChange={(e) => setDevLabel(e.target.value)} placeholder="HELLO" aria-label={t("manualLabel")} maxLength={50} />
-                <button className="btn btn-secondary" disabled={busy}>{t("addLabel")}</button>
-              </form>
-            </div>
-          )}
         </div>
 
         <div className="stack">
           <div className="card">
             <div className="card-head">
-              <h2>{t("translate")}</h2>
-              <LanguageSelector compact value={lang} onChange={(v) => update({ outputLanguage: v })} />
+              <h2>{t("Translation")}</h2>
+              <LanguageSelector value={lang} label={t("Output language")} onChange={(v) => update({ outputLanguage: v })} />
             </div>
-            <TranslationOutput latest={latest} sequence={sequence} sentence={shownSentence} outputLanguage={lang} onSpeak={speak} onCopy={copy} onClear={() => editSequence("clear")} onRemoveLast={() => editSequence("undo")} busy={busy} speechPending={speechPending}
-              emptyText={notConnected ? t("modelNotConnected") : t("acceptedSigns")} />
+            <TranslationOutput sequence={sequence} sentence={shownSentence} outputLanguage={lang} onSpeak={speak} onCopy={copy} onClear={() => editSequence("clear")} onRemoveLast={() => editSequence("undo")} busy={busy} speechPending={speechPending} />
             {workflow && <div className="stack" style={{ marginTop: 12 }}>
               <label>{t("speechSource")}
                 <select className="select" value={audioSource} onChange={(e) => setAudioSource(e.target.value)}>
@@ -405,17 +386,38 @@ export default function Recognition() {
                 <button className="btn btn-secondary btn-sm" onClick={startNewSequence} disabled={busy}>{t("newSequence")}</button>}
             </div>}
           </div>
-          <div className="card">
-            <div className="card-head"><h3 className="row" style={{ gap: 8 }}><ListOrdered size={18} />{t("sessionLog")}</h3><small className="muted">{settings.saveHistory ? t("historyEnabled") : t("historyDisabled")}</small></div>
+          <details className="card session-log">
+            <summary><ListOrdered size={18} aria-hidden="true" /> {t("sessionLog")}</summary>
+            <small className="muted">{settings.saveHistory ? t("historyEnabled") : t("historyDisabled")}</small>
             {workflow && <Link className="btn btn-ghost btn-sm" to={`/app/feedback?session=${workflow.id}`}>{t("feedback")}</Link>}
             {log.length ? (
               <ul className="status-list">
-                {log.map((l, i) => <li key={i}><span>{l.label}{l.dev && <span className="badge badge-amber" style={{ marginInlineStart: 6 }}>DEV</span>}</span><small className="muted">{l.at.toLocaleTimeString()}</small></li>)}
+                {log.map((l, i) => <li key={i}><span>{l.label}{l.dev && <span className="badge badge-amber" style={{ marginInlineStart: 6 }}>DEV</span>}</span><small className="muted">{l.at.toLocaleTimeString(settings.uiLanguage)}</small></li>)}
               </ul>
             ) : <p className="muted" style={{ margin: 0 }}>{t("emptySession")}</p>}
-          </div>
+          </details>
         </div>
       </div>
+    {notConnected && (
+      <Alert type="warning" title={t("modelNotConnected")}>
+        {backendInfo?.reason === "notConfigured" && t("Live recognition is unavailable on this installation.")}
+        {backendInfo?.reason === "unreachable" && t("The recognition server could not be reached.")}
+        {backendInfo?.reason === "modelNotLoaded" && t("A recognition model is not ready.")}
+        {backendInfo?.reason === "noStream" && t("Live recognition is unavailable on this installation.")}
+        {" "}{t("The camera preview still works so you can check lighting and framing.")}
+      </Alert>
+    )}
+
+    {import.meta.env.DEV && simulation && (
+      <div className="card" style={{ borderStyle: "dashed", borderColor: "#d9a441" }}>
+        <div className="row" style={{ gap: 8, marginBottom: 8 }}><FlaskConical size={18} color="var(--amber)" /><strong>{t("developmentTest")}</strong><span className="badge badge-amber">DEV</span></div>
+        <p className="muted" style={{ fontSize: "0.88rem" }}>{t("developmentTestHint")}</p>
+        <form className="row" onSubmit={addDevLabel}>
+          <input className="input" style={{ maxWidth: 260 }} value={devLabel} onChange={(e) => setDevLabel(e.target.value)} placeholder="HELLO" aria-label={t("manualLabel")} maxLength={50} />
+          <button className="btn btn-secondary" disabled={busy}>{t("addLabel")}</button>
+        </form>
+      </div>
+    )}
     </div>
   );
 }

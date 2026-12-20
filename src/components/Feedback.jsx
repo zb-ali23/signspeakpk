@@ -19,11 +19,11 @@ export function Alert({ type = "info", title, children, action, className = "" }
   return (
     <div className={`alert alert-${type} ${className}`} role={type === "error" ? "alert" : "status"}>
       <I size={18} aria-hidden="true" />
-      <div style={{ flex: 1 }}>
+      <div className="alert-content">
         {title && <div className="alert-title">{title}</div>}
         {children && <div>{children}</div>}
       </div>
-      {action}
+      {action && <div className="alert-action">{action}</div>}
     </div>
   );
 }

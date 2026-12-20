@@ -22,10 +22,14 @@ export default function Login() {
 
   const submit = async (e) => {
     e.preventDefault();
+    const formElement = e.currentTarget;
     const errs = { email: validateEmail(email), password: password ? null : "required" };
     setErrors(errs);
     setFormError("");
-    if (errs.email || errs.password) return;
+    if (errs.email || errs.password) {
+      requestAnimationFrame(() => formElement.querySelector('[aria-invalid="true"]')?.focus());
+      return;
+    }
     setBusy(true);
     try {
       const user = await login(email, password);
@@ -39,29 +43,26 @@ export default function Login() {
   };
 
   return (
-    <>
-    <form onSubmit={submit} noValidate>
-      <h2>{t("signIn")}</h2>
+    <form className="auth-form stack" onSubmit={submit} noValidate>
+      <h1>{t("signIn")}</h1>
       <p className="muted">{t("signInIntro")}</p>
       {sessionNotice === "idle" && <Alert type="info" className="mb">{t("sessionIdle")}</Alert>}
       {formError && <Alert type="error">{formError}</Alert>}
-      <div style={{ marginTop: 16 }}>
+      <GoogleSignIn />
+      <div className="auth-fields">
         <TextInput label={t("email")} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email && t(errors.email)} className="input ltr" />
         <PasswordInput label={t("password")} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password && t(errors.password)} />
       </div>
-      <div className="row-between" style={{ marginBottom: 16 }}>
-        <span />
+      <div className="auth-recovery">
         <Link to="/forgot-password">{t("forgotPassword")}</Link>
       </div>
       <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : <LogIn size={18} />}{t("signIn")}</button>
-      <p className="muted" style={{ marginTop: 18, textAlign: "center" }}>{t("noAccount")} <Link to="/register">{t("register")}</Link></p>
+      <p className="muted auth-switch">{t("noAccount")} <Link to="/register">{t("register")}</Link></p>
       {authService.devAdmin && (
         <Alert type="warning" title="Development account (DEV MOCK only)">
           <span className="ltr">{authService.devAdmin.email} / {authService.devAdmin.password}</span>. This account exists only in this browser and disappears in a real deployment.
         </Alert>
       )}
     </form>
-    <GoogleSignIn />
-    </>
   );
 }

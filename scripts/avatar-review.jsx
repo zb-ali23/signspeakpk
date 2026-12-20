@@ -1,8 +1,13 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AuthProvider } from "../src/contexts/AuthContext.jsx";
-import { SettingsProvider } from "../src/contexts/SettingsContext.jsx";
+import { AuthProvider, useAuth } from "../src/contexts/AuthContext.jsx";
+import { SettingsProvider, useSettings } from "../src/contexts/SettingsContext.jsx";
 import { ToastProvider } from "../src/contexts/ToastContext.jsx";
+import LocalFilePicker from "../src/components/LocalFilePicker.jsx";
+import LanguageSelector from "../src/components/LanguageSelector.jsx";
+import { PageLoader } from "../src/components/Feedback.jsx";
+import { readReviewJson, checkDraftFiles } from "../src/avatar/reviewFiles.js";
+import "../src/styles/global.css";
 import PslAvatarStage from "../src/components/PslAvatarStage.jsx";
 import { ENTRY_BLEND_SECONDS } from "../src/avatar/keyframes.js";
 
@@ -17,7 +22,30 @@ function useLocalFiles() {
   return [urls, (selected) => setFiles(Object.fromEntries([...selected].map(file => [file.name, file])))];
 }
 
+function PrivateReview() {
+  const { user, loading } = useAuth();
+  const { t } = useSettings();
+  useEffect(() => { document.title = t("M6 avatar review"); }, [t]);
+  if (loading) return <PageLoader />;
+  if (!user?.profile || user.mustChangePassword) return (
+    <main className="content review-main">
+      <section className="card stack">
+        <h1>{t("M6 avatar review")}</h1>
+        <p>{t("Sign in to open the private review tool.")}</p>
+        <a className="btn btn-primary" href={user ? "/app" : "/login"}>{t(user ? "Go to dashboard" : "signIn")}</a>
+      </section>
+    </main>
+  );
+  return <Review />;
+}
+
 function Review() {
+  const { settings, t, update } = useSettings();
+  const number = new Intl.NumberFormat(settings.uiLanguage, { maximumFractionDigits: 2 });
+  const fileVersion = useRef(0);
+  const [rejectedFiles, setRejectedFiles] = useState([]);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [referenceError, setReferenceError] = useState(null);
   const [references, setReferences] = useLocalFiles();
   const [clips, setClips] = useLocalFiles();
   const [steps, setSteps] = useState([]);
@@ -38,7 +66,7 @@ function Review() {
   const duration = step?.duration ?? 0;
   const clipUrl = clips[step?.clip];
   const reference = references[step?.reference];
-  const playable = Boolean(clipUrl && reference);
+  const playable = Boolean(clipUrl && reference && referenceError !== reference);
   const blend = Math.min(ENTRY_BLEND_SECONDS, duration / 4);
 
   const stop = useCallback(() => {
@@ -46,24 +74,37 @@ function Review() {
     setPlaying(false);
   }, []);
 
-  async function loadReview(selected) {
+  async function loadReview(files) {
     stop();
-    const files = [...selected];
+    const version = ++fileVersion.current;
+    setReviewBusy(true);
+    setRejectedFiles([]);
     try {
       const manifest = files.find(file => file.name === "demo-review.json");
-      const { steps: entries } = JSON.parse(await manifest.text());
+      const { steps: entries } = await readReviewJson(manifest);
       if (!Array.isArray(entries) || !entries.length || entries.some(item =>
-        typeof item.label !== "string" || !Number.isFinite(item.start) || item.start < 0 ||
+        !item || typeof item.label !== "string" || typeof item.clip !== "string" ||
+        typeof item.reference !== "string" || (item.flags && (typeof item.flags !== "object" ||
+          Object.values(item.flags).some(spans => !Array.isArray(spans) || spans.some(span =>
+            !Array.isArray(span) || span.length !== 2 || !span.every(Number.isFinite))))) ||
+        !Number.isFinite(item.start) || item.start < 0 ||
         !Number.isFinite(item.duration) || item.duration < .1 || item.duration > 15)) {
         throw new Error("Invalid review manifest.");
       }
-      setClips(files.filter(file => file !== manifest));
+      const { accepted, rejected } = await checkDraftFiles(files.filter(file => file !== manifest));
+      if (version !== fileVersion.current) return;
+      setClips(accepted);
+      setRejectedFiles(rejected);
       setSteps(entries);
       setIndex(0);
       setFrame(null);
+      setPosition(0);
+      setCycle(value => value + 1);
       setState("Review files loaded.");
     } catch {
-      setState("Select demo-review.json with the draft clips.");
+      if (version === fileVersion.current) setState("Select a valid demo-review.json with the draft clips.");
+    } finally {
+      if (version === fileVersion.current) setReviewBusy(false);
     }
   }
 
@@ -145,36 +186,45 @@ function Review() {
     setPlaying(true);
   }
 
-  const unavailable = step && !playable;
-  return <main>
-    <h1>M6 avatar review</h1>
-    <p>Private drafts. Fluent signer review pending.</p>
-    <div className="controls">
-      <label>Reference videos <input type="file" accept="video/mp4" multiple onChange={event => {
-        stop();
-        setReferences(event.target.files);
-      }} /></label>
-      <label>Draft clips and review manifest <input type="file" accept=".json" multiple
-        onChange={event => loadReview(event.target.files)} /></label>
+  const missingFiles = step ? [!clipUrl && step.clip, !reference && step.reference].filter(Boolean) : [];
+  return <main className="content review-main stack">
+    <header className="page-head">
+      <div><h1>{t("M6 avatar review")}</h1><p>{t("Private drafts. Fluent signer review pending.")}</p></div>
+      <LanguageSelector value={settings.uiLanguage} label={t("interfaceLanguage")} onChange={language => update({ uiLanguage: language })} />
+    </header>
+    <div className="card review-file-grid">
+      <LocalFilePicker label={t("Reference videos")} hint={t("Select local MP4 files for comparison.")} accept="video/mp4"
+        count={Object.keys(references).length} onPick={files => {
+          stop();
+          setReferenceError(null);
+          const videos = files.filter(file => file.name.toLowerCase().endsWith(".mp4") && file.size);
+          setReferences(videos);
+          if (videos.length !== files.length) setState("Select valid MP4 reference files.");
+        }} />
+      <LocalFilePicker label={t("Draft clips and review manifest")} hint={t("Select demo-review.json together with the local draft files.")}
+        accept=".json" count={Object.keys(clips).length} onPick={loadReview} />
     </div>
+    <p role="status">{t(reviewBusy ? "Checking draft files" : state)}</p>
+    {rejectedFiles.length > 0 && <p className="field-error" role="alert">{t("Invalid or unsupported draft files:")} <bdi>{rejectedFiles.join(", ")}</bdi></p>}
+    {missingFiles.length > 0 && <p className="muted" role="status">{t("Missing comparison files:")} <bdi>{missingFiles.join(", ")}</bdi></p>}
     {!!steps.length && <>
-      <div className="controls">
-        <label>Conversation step <select value={index} onChange={event => showStep(Number(event.target.value))}>
-          {steps.map(({ label }, idx) => <option key={idx} value={idx}>{idx + 1}. {label}</option>)}
+      <div className="row review-controls">
+        <label>{t("Conversation step")} <select className="select" value={index} onChange={event => showStep(Number(event.target.value))}>
+          {steps.map(({ label }, idx) => <option key={idx} value={idx}>{number.format(idx + 1)}. {label}</option>)}
         </select></label>
-        <button type="button" onClick={() => {
+        <button type="button" className="btn btn-primary" disabled={!clips[steps[0].clip] || !references[steps[0].reference] || referenceError === references[steps[0].reference]} onClick={() => {
           setContinuous(true);
           showStep(0);
           if (clips[steps[0].clip] && references[steps[0].reference]) setPlaying(true);
-        }}>Play complete conversation</button>
-        <button type="button" disabled={!playable} onClick={toggle}>{playing ? "Pause" : "Play"}</button>
-        <button type="button" disabled={!playable} onClick={replay}>Replay clip</button>
-        <label>Speed <select value={speed} onChange={event => setSpeed(Number(event.target.value))}>
-          {[.5, .75, 1, 1.25].map(value => <option key={value} value={value}>{value}x</option>)}
+        }}>{t("Play complete conversation")}</button>
+        <button className="btn btn-secondary" type="button" disabled={!playable} onClick={toggle}>{t(playing ? "pause" : "play")}</button>
+        <button className="btn btn-secondary" type="button" disabled={!playable} onClick={replay}>{t("replay")}</button>
+        <label>{t("playbackSpeed")} <select className="select" value={speed} onChange={event => setSpeed(Number(event.target.value))}>
+          {[.5, .75, 1, 1.25].map(value => <option key={value} value={value}>{number.format(value)}×</option>)}
         </select></label>
         <label><input type="checkbox" checked={continuous} onChange={event => setContinuous(event.target.checked)} />
-          Continue through conversation</label>
-        {playable && <label>Inspect clip time <input type="range" min="0" max={duration} step=".04"
+          {t("Continue through conversation")}</label>
+        {playable && <label>{t("Inspect clip time")} <input type="range" min="0" max={duration} step=".04"
           value={frame ?? position} onChange={event => {
             const next = Number(event.target.value);
             stop();
@@ -182,11 +232,12 @@ function Review() {
             video.current.currentTime = start + next;
             setFrame(next);
             setPosition(next);
-          }} /> <output>{(frame ?? position).toFixed(2)} s</output></label>}
+          }} /> <output><bdi>{number.format(frame ?? position)}</bdi></output></label>}
       </div>
-      <div className="review">
-        <section className="panel"><h2>Reference</h2>
-          <video ref={video} src={reference} muted playsInline preload="metadata"
+      <div className="review-file-grid">
+        <section className="card"><h2>{t("Reference")}</h2>
+          <video className="review-video" aria-label={t("Reference")} ref={video} src={reference} muted playsInline preload="metadata"
+            onError={() => { stop(); setReferenceError(reference); setState("The selected reference video could not be opened."); }}
             onLoadedMetadata={loadPosition} onSeeked={() => setSeekReady(true)}
             onTimeUpdate={() => {
               const time = Math.max(0, video.current.currentTime - start);
@@ -194,24 +245,23 @@ function Review() {
               if (time >= duration) video.current.pause();
             }} />
         </section>
-        <section className="panel"><h2>Avatar draft</h2><div className="stage">
+        <section className="card"><h2>{t("Avatar draft")}</h2><div className="avatar-stage">
           <PslAvatarStage clipUrl={playable ? clipUrl : null} replay={cycle} playing={playing && playable} speed={speed}
             playbackClock={playbackClock} frameTime={frame == null ? null : frame + blend}
             onEnded={completed} onClipState={onClipState} />
         </div></section>
       </div>
       {step.flags && Object.keys(step.flags).length > 0 && <details>
-        <summary>Tracking corrections to review</summary>
+        <summary>{t("Tracking corrections to review")}</summary>
         <ul>{Object.entries(step.flags).map(([reason, spans]) => <li key={reason}>
           {reason} ({spans.map(([from, to]) => from === to ? from.toFixed(2) :
             from.toFixed(2) + " to " + to.toFixed(2)).join(", ")} s)
         </li>)}</ul>
       </details>}
     </>}
-    <p role="status" id="clip-status">{unavailable ? step.label + " is unavailable. Select another step to continue." : state}</p>
   </main>;
 }
 
 createRoot(document.getElementById("root")).render(<ToastProvider><AuthProvider>
-  <SettingsProvider><Review /></SettingsProvider>
+  <SettingsProvider><PrivateReview /></SettingsProvider>
 </AuthProvider></ToastProvider>);

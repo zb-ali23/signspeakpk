@@ -17,7 +17,7 @@ function systemPrefersReducedMotion() {
   return window.matchMedia(MOTION_QUERY).matches;
 }
 
-export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, compact = false }) {
+export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, compact = false, loading = false }) {
   const { settings, t } = useSettings();
   const systemReducedMotion = useSyncExternalStore(subscribeToMotionPreference, systemPrefersReducedMotion);
   const reducedMotion = settings.reducedMotion || systemReducedMotion;
@@ -46,14 +46,14 @@ export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, c
   }, [items]);
 
   const finished = useCallback(() => {
-    if (demo || index >= steps.length - 1 || reducedMotion) {
+    if (demo || index >= steps.length - 1) {
       setPlaying(false);
       return;
     }
     setIndex(index + 1);
     setReplay((value) => value + 1);
     if (!steps[index + 1].clipUrl) setPlaying(false);
-  }, [demo, index, steps, reducedMotion]);
+  }, [demo, index, steps]);
 
   const loadAvatar = () => {
     const context = document.createElement("canvas").getContext("webgl2");
@@ -74,7 +74,7 @@ export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, c
 
   return (
     <div className="stack">
-      <div className="avatar-stage" style={compact ? { aspectRatio: "16 / 10" } : undefined}>
+      <div className={loaded && clipState !== "webgl" ? "avatar-stage" : "avatar-stage avatar-placeholder"} style={loaded && compact ? { aspectRatio: "16 / 10" } : undefined}>
         {loaded && clipState !== "webgl" ? (
           <Suspense fallback={<p role="status">{t("avatarLoading")}</p>}>
             <PslAvatarStage clipUrl={current?.clipUrl} playing={playing} speed={speed} replay={replay}
@@ -82,21 +82,22 @@ export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, c
           </Suspense>
         ) : (
           <div className="avatar-status">
-            <PersonStanding size={64} aria-hidden="true" />
-            <p role={clipState === "webgl" ? "status" : undefined}>{t(clipState === "webgl" ? "avatarError" : playable ? "avatarReady" : "avatarNoClips")}</p>
+            <PersonStanding size={36} aria-hidden="true" />
+            <p role={clipState === "webgl" ? "status" : undefined}>{t(clipState === "webgl" ? "avatarError" : loading ? "Translating" : playable ? "avatarReady" : connected ? "avatarNoClips" : "Avatar preview appears here after translation.")}</p>
             {!loaded && connected && <button className="btn btn-secondary" onClick={loadAvatar}>
               {t("loadAvatar")}
             </button>}
           </div>
         )}
       </div>
-      <p className="muted" role="status">
-        {demo ? t("rigTestNotice") : current?.text}
+      <p className="muted avatar-message" role="status">
+        {demo ? t("rigTestNotice") : current && <bdi>{current.text}</bdi>}
+        {!demo && steps.length > 1 && <small> · <bdi>{new Intl.NumberFormat(settings.uiLanguage).format(index + 1)} / {new Intl.NumberFormat(settings.uiLanguage).format(steps.length)}</bdi></small>}
         {!demo && current && !hasClip && <> · {t("avatarNoClips")}</>}
         {clipState === "loading" && <> · {t("avatarLoading")}</>}
         {clipState === "error" && <> · {t("avatarError")}</>}
       </p>
-      {loaded && clipState !== "webgl" && <div className="row" style={{ justifyContent: "center" }}>
+      {loaded && clipState !== "webgl" && <div className="row avatar-controls" role="group" aria-label={t("avatar")}>
         <button className="btn btn-secondary btn-sm" onClick={() => step(-1)} disabled={index < 1}
           aria-label={t("previous")}><ChevronLeft size={16} className="flip-rtl" /></button>
         <button className="btn btn-primary btn-sm" onClick={() => setPlaying(!playing)} disabled={!hasClip}>
@@ -106,7 +107,7 @@ export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, c
           disabled={!hasClip}><RotateCcw size={16} />{t("replay")}</button>
         <button className="btn btn-secondary btn-sm" onClick={() => step(1)} disabled={index >= steps.length - 1}
           aria-label={t("next")}><ChevronRight size={16} className="flip-rtl" /></button>
-        <label>{t("playbackSpeed")} <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+        <label>{t("playbackSpeed")} <select className="select" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
           {[0.5, 0.75, 1, 1.25].map((value) => <option key={value} value={value}>{value}×</option>)}
         </select></label>
         {!compact && !playable && <button className="btn btn-ghost btn-sm" onClick={() => {

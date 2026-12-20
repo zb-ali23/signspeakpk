@@ -8,15 +8,15 @@ import SubtitlePanel from "../components/SubtitlePanel.jsx";
 import PslAvatarViewer from "../components/PslAvatarViewer.jsx";
 import Modal from "../components/Modal.jsx";
 import { Alert } from "../components/Feedback.jsx";
-import { AvailabilityBadge, StateBadge } from "../components/StatusBadge.jsx";
+import { StateBadge } from "../components/StatusBadge.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { useWebRTCCall } from "../hooks/useWebRTCCall.js";
 import { MEDIA_ERROR_TEXT } from "../hooks/useMediaDevices.js";
-import { formatDuration } from "../utils/format.js";
+import { formatDuration, participantName } from "../utils/format.js";
 import { validateEmail } from "../utils/validation.js";
 
-const SIGNAL_TEXT = { notConfigured: ["gray", "Signaling server not configured"], connecting: ["blue", "Connecting to signaling server"], connected: ["green", "Signaling server connected"], disconnected: ["amber", "Signaling server disconnected"], failed: ["red", "Signaling server unreachable"] };
+const SIGNAL_TEXT = { notConfigured: ["gray", "Calling unavailable"], connecting: ["blue", "Connecting calling service"], connected: ["green", "Calling service connected"], disconnected: ["amber", "Calling service disconnected"], failed: ["red", "Calling service unavailable"] };
 const CALL_TEXT = { idle: ["gray", "No active call"], calling: ["blue", "Calling"], incoming: ["blue", "Incoming call"], connecting: ["blue", "Connecting media"], connected: ["green", "Connected"], ended: ["gray", "Call ended"], failed: ["red", "Connection failed"] };
 
 function useTicker(startedAt) {
@@ -26,12 +26,12 @@ function useTicker(startedAt) {
 }
 
 export default function VideoCall() {
-  const { t } = useSettings();
+  const { settings, t } = useSettings();
   const { user } = useAuth();
   const call = useWebRTCCall();
   const [to, setTo] = useState("");
   const [toError, setToError] = useState("");
-  const [previewOn, setPreviewOn] = useState(false);
+  const [requestingMedia, setRequestingMedia] = useState(false);
   const seconds = useTicker(call.callState === "connected" ? call.startedAt : null);
   const deafProfile = user?.profile === "deaf";
   const inCall = ["calling", "connecting", "connected"].includes(call.callState);
@@ -43,80 +43,91 @@ export default function VideoCall() {
     const err = validateEmail(to);
     if (err) { setToError(t(err)); return; }
     setToError("");
-    await call.startCall(to.trim());
+    setRequestingMedia(true);
+    try { await call.startCall(to.trim()); }
+    finally { setRequestingMedia(false); }
   };
 
-  const preview = async () => { const s = await call.ensureLocal(); setPreviewOn(Boolean(s)); };
+  const preview = async () => {
+    if (call.hasLocalMedia) {
+      call.stopLocalMedia();
+      return;
+    }
+    setRequestingMedia(true);
+    try { await call.ensureLocal(); }
+    finally { setRequestingMedia(false); }
+  };
 
   return (
     <div className="stack" style={{ gap: 20 }}>
       <div className="page-head">
         <div>
           <h1>{t("videoCall")}</h1>
-          <p>Call another registered user by email. Subtitles show speech and recognized signs with the speaker's name once the services are connected.</p>
+          <p>{t("Call another registered user by email. Captions appear below or beside the video.")}</p>
         </div>
-        <div className="row"><AvailabilityBadge kind="browser" /><AvailabilityBadge kind="backend" /></div>
       </div>
 
       <div className="row">
-        <StateBadge tone={sTone}>{call.signalState === "connected" ? <Wifi size={14} /> : <WifiOff size={14} />} {sText}</StateBadge>
-        <StateBadge tone={cTone}>{cText}{call.callState === "connected" && ` · ${formatDuration(seconds)}`}</StateBadge>
-        {["disconnected", "failed"].includes(call.signalState) && <button className="btn btn-ghost btn-sm" onClick={call.reconnectSignal}><RefreshCw size={14} />Reconnect</button>}
+        {call.signalState !== "notConfigured" && <span role="status"><StateBadge tone={sTone}>{call.signalState === "connected" ? <Wifi size={14} /> : <WifiOff size={14} />} {t(sText)}</StateBadge></span>}
+        <span role="status"><StateBadge tone={cTone}>{t(cText)}</StateBadge></span>
+        {["disconnected", "failed"].includes(call.signalState) && <button className="btn btn-ghost btn-sm" onClick={call.reconnectSignal}><RefreshCw size={14} />{t("Reconnect")}</button>}
       </div>
 
       {call.signalState === "notConfigured" && (
-        <Alert type="info" title="Calls need the signaling server">
-          VITE_SIGNALING_URL is not set, so calls cannot be placed or received. You can still test your camera and microphone below.
+        <Alert type="info" title={t("Calling unavailable")}>
+          {t("Calling is currently unavailable. You can still test your camera and microphone.")}
         </Alert>
       )}
-      {call.mediaError && <Alert type="error" title="Camera or microphone problem">{MEDIA_ERROR_TEXT[call.mediaError] || MEDIA_ERROR_TEXT.unknown}</Alert>}
-      {call.message && <Alert type={call.callState === "failed" ? "error" : "info"}>{call.message}</Alert>}
+      {call.mediaError && <Alert type="error" title={t("Camera or microphone problem")}>{t(MEDIA_ERROR_TEXT[call.mediaError] || MEDIA_ERROR_TEXT.unknown)}</Alert>}
+      {call.message && <Alert type={call.callState === "failed" ? "error" : "info"}>{t(call.message)}</Alert>}
 
       <div className="call-grid">
         <div className="card stack">
-          <div className="call-stage">
-            <video ref={call.remoteVideo} playsInline aria-label="Remote participant video" style={{ display: call.callState === "connected" ? "block" : "none" }} />
+          <div className="call-stage" hidden={!inCall}>
+            <video ref={call.remoteVideo} playsInline aria-label={t("Remote participant video")} style={{ display: call.callState === "connected" ? "block" : "none" }} />
             {call.callState !== "connected" && (
               <div>
                 <UserRound size={64} aria-hidden="true" />
-                <div style={{ marginTop: 6 }}>{call.callState === "calling" ? `Calling ${to}` : call.callState === "connecting" ? "Connecting" : "Remote participant video appears here"}</div>
+                <div style={{ marginTop: 6 }}>{call.callState === "calling" ? <>{t("Calling")} <bdi>{to}</bdi></> : call.callState === "connecting" ? t("Connecting media") : t("Remote participant video appears here")}</div>
               </div>
             )}
-            <div className="pip" style={{ display: previewOn || inCall ? "block" : "none" }}>
-              <video ref={call.localVideo} playsInline muted aria-label="Your camera" />
-            </div>
-            {call.callState === "connected" && <div className="top-left"><span className="pill-dark"><span className="live-dot" />{formatDuration(seconds)}</span></div>}
+            {call.callState === "connected" && <div className="top-left"><span className="pill-dark"><span className="live-dot" /><bdi>{formatDuration(seconds, settings.uiLanguage)}</bdi></span></div>}
           </div>
-          <VideoCallControls micOn={call.micOn} camOn={call.camOn} onMic={call.toggleMic} onCam={call.toggleCam} onEnd={call.hangup} canEnd={inCall} />
+          <div className="call-self" hidden={!call.hasLocalMedia && !inCall}>
+            <video ref={call.localVideo} playsInline muted aria-label={t("Your camera")} />
+            <div className="stack">
+              <strong>{t("Your camera")}</strong>
+              <small className="muted">{t(call.camOn ? "Camera on" : "Camera off")} · {t(call.micOn ? "Microphone on" : "Microphone muted")}</small>
+            </div>
+          </div>
+          {(call.hasLocalMedia || inCall) && <VideoCallControls micOn={call.micOn} camOn={call.camOn} onMic={call.toggleMic} onCam={call.toggleCam} onEnd={call.hangup} canEnd={inCall} />}
           {!inCall && (
-            <form className="row" onSubmit={placeCall} noValidate>
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <label className="sr-only" htmlFor="call-to">Email of the person to call</label>
-                <input id="call-to" className="input ltr" type="email" placeholder="Email of the person to call" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={Boolean(toError)} />
-                {toError && <div className="field-error">{toError}</div>}
+            <form className="row filter-bar" onSubmit={placeCall} noValidate>
+              <div style={{ flex: "1 1 12rem", minWidth: 0 }}>
+                <label className="label" htmlFor="call-to">{t("Email of the person to call")}</label>
+                <input id="call-to" className="input ltr" type="email" autoComplete="email" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={Boolean(toError)} aria-describedby={toError ? "call-to-error" : undefined} />
+                {toError && <div id="call-to-error" className="field-error" role="alert">{toError}</div>}
               </div>
-              <button type="button" className="btn btn-secondary" onClick={preview} disabled={previewOn}><Video size={18} />Test camera</button>
-              <button className="btn btn-success" disabled={call.signalState !== "connected"}><Phone size={18} />{t("startCall")}</button>
+              <button type="button" className="btn btn-secondary" onClick={preview} disabled={requestingMedia}><Video size={18} />{t(call.hasLocalMedia ? "Stop preview" : "Test camera")}</button>
+              <button className="btn btn-primary" disabled={requestingMedia || call.signalState !== "connected"}><Phone size={18} />{t("startCall")}</button>
             </form>
           )}
         </div>
 
         <div className="stack">
-          <div className="card"><SubtitlePanel captions={call.captions} connected={call.callState === "connected" && call.captions.length > 0} /></div>
+          <div className="card"><SubtitlePanel captions={call.captions} connected={call.callState === "connected"} /></div>
           {deafProfile ? (
             <div className="card">
               <div className="output-label">{t("pslPanel")}</div>
               <PslAvatarViewer items={call.avatarItems} connected={call.avatarItems.length > 0} compact />
             </div>
-          ) : (
-            <p className="muted" style={{ fontSize: "0.86rem" }}>The PSL avatar panel is shown for the Deaf or Hard of Hearing profile. You can change your profile in Profile.</p>
-          )}
+          ) : null}
         </div>
       </div>
 
       <Modal open={call.callState === "incoming" && Boolean(call.incoming)} title={t("incomingCall")} onClose={call.reject}
         actions={<><button className="btn btn-danger" onClick={call.reject}>{t("reject")}</button><button className="btn btn-success" onClick={call.accept}><PhoneIncoming size={18} />{t("accept")}</button></>}>
-        <p style={{ margin: 0 }}><strong>{call.incoming?.fromName || call.incoming?.from || "A user"}</strong> is calling you.</p>
+        <p role="status" style={{ margin: 0 }}>{t("Caller")}: <strong><bdi>{participantName(call.incoming?.fromName) || participantName(call.incoming?.from) || t("A user")}</bdi></strong></p>
       </Modal>
     </div>
   );

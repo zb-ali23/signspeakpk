@@ -1,18 +1,63 @@
 // Text to PSL avatar translation (SRS FR 19, FR 21 to FR 23, UI 06).
 // The backend matches phrases against reviewed PSL assets (longest phrase first) and returns animation
 // files. Without it the screen shows the typed words only and says that translation is not connected.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Languages, Eraser, Loader2, Info } from "lucide-react";
+import { Languages, Eraser, Loader2 } from "lucide-react";
 import LanguageSelector from "../components/LanguageSelector.jsx";
 import PslAvatarViewer from "../components/PslAvatarViewer.jsx";
 import { Alert } from "../components/Feedback.jsx";
-import { AvailabilityBadge, StateBadge } from "../components/StatusBadge.jsx";
+import { StateBadge } from "../components/StatusBadge.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
+import { getVocabulary } from "../services/vocabularyService.js";
 import { translateTextToSign } from "../services/translationService.js";
-import { tokenize, coverageSummary, isUrdu } from "../utils/text.js";
+import { coverageSummary, isUrdu } from "../utils/text.js";
 
 export const MAX_INPUT = 500;
+
+const TRANSLATION_STATUS = {
+  idle: ["gray", "Ready"],
+  loading: ["blue", "Translating"],
+  done: ["green", "Translated"],
+  notConnected: ["amber", "Translation service not connected"],
+  error: ["red", "Error"],
+};
+
+export function TranslationStatus({ state }) {
+  const { t } = useSettings();
+  const [tone, label] = TRANSLATION_STATUS[state];
+  return (
+    <div className="row-between" role="status">
+      <span className="label">{t("status")}</span>
+      <StateBadge tone={tone}>{t(label)}</StateBadge>
+    </div>
+  );
+}
+
+export function TranslationExamples({ language, onSelect }) {
+  const { t } = useSettings();
+  const [entries, setEntries] = useState([]);
+  useEffect(() => {
+    let active = true;
+    getVocabulary().then(data => { if (active) setEntries(data.entries ?? []); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const examples = [...new Set(entries.filter(entry => entry.hasAnimation)
+    .map(entry => entry[language]?.split(" / ")[0]).filter(example => example && example.length <= MAX_INPUT))].slice(0, 3);
+
+  return (
+    <div className="row translation-examples">
+      {examples.length > 0 && <span className="label">{t("Try a reviewed phrase")}</span>}
+      {examples.map(example => (
+        <button type="button" className="btn btn-secondary btn-sm" key={example} onClick={() => onSelect(example)}>
+          <bdi lang={language}>{example}</bdi>
+        </button>
+      ))}
+      <Link to="/app/vocabulary">{t("Browse reviewed signs")}</Link>
+    </div>
+  );
+}
 
 export function SignSequence({ items }) {
   const { t } = useSettings();
@@ -29,7 +74,7 @@ export function SignSequence({ items }) {
       </div>
       <div className="chips" aria-label={t("Sign sequence")}>
         {items.map((i, idx) => (
-          <span key={idx} className={`chip chip-${i.kind === "sign" ? "sign" : i.kind === "fingerspell" ? "spell" : "unsupported"}${isUrdu(i.text) ? " urdu" : ""}`}>{i.text}</span>
+          <span key={idx} dir="auto" className={`chip chip-${i.kind === "sign" ? "sign" : i.kind === "fingerspell" ? "spell" : "unsupported"}${isUrdu(i.text) ? " urdu" : ""}`}>{i.text}</span>
         ))}
       </div>
       {unsupported.length > 0 && (
@@ -67,7 +112,7 @@ export function useTextTranslation() {
       setItems([]);
       if (e.code === "not_configured" || e.code === "network" || e.code === "timeout") {
         setState("notConnected");
-        setMessage(e.code === "not_configured" ? t("The backend address is not configured.") : t("The translation server could not be reached."));
+        setMessage(e.code === "not_configured" ? t("Translation is unavailable on this installation.") : t("The translation server could not be reached."));
       } else {
         setState("error");
         setMessage(t(e.message || "Translation failed."));
@@ -84,7 +129,6 @@ export default function TextToSign() {
   const [text, setText] = useState("");
   const [lang, setLang] = useState(settings.outputLanguage);
   const tr = useTextTranslation();
-  const words = tokenize(text, lang);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -100,37 +144,33 @@ export default function TextToSign() {
       <div className="page-head">
         <div>
           <h1>{t("textToSign")}</h1>
-          {import.meta.env.DEV && <Link to="/app/m6-review">Private M6 prototype</Link>}
-          <p>{t("Type a short message in Urdu or English. Supported phrases are shown by the avatar in order; missing words are fingerspelled when letter animations exist, or listed as unsupported.")}</p>
+          {import.meta.env.DEV && <Link to="/app/m6-review">{t("Private M6 prototype")}</Link>}
+          <p>{t("Type in Urdu or English to see which words can be signed by the avatar.")}</p>
         </div>
-        <div className="row"><AvailabilityBadge kind="backend" /></div>
       </div>
 
       <div className="grid grid-main">
         <form className="card stack" onSubmit={submit}>
           <div className="card-head">
             <h2>{t("Message")}</h2>
-            <LanguageSelector compact value={lang} onChange={changeLang} />
+            <LanguageSelector value={lang} onChange={changeLang} label={t("Message language")} />
           </div>
-          <label className="sr-only" htmlFor="tts-input">{t("enterText")}</label>
-          <textarea id="tts-input" className={`textarea${isUrdu(text) ? " urdu" : ""}`} dir={text ? "auto" : lang === "ur" ? "rtl" : "ltr"} rows={6} maxLength={MAX_INPUT}
-            placeholder={t("enterText")} value={text} onChange={(e) => setText(e.target.value)} />
+          <label className="label" htmlFor="tts-input">{t("enterText")}</label>
+          <textarea id="tts-input" className={`textarea${isUrdu(text) ? " urdu" : ""}`} dir={text ? "auto" : lang === "ur" ? "rtl" : "ltr"} rows={4} maxLength={MAX_INPUT}
+            aria-describedby="tts-count" value={text} onChange={(e) => {
+              setText(e.target.value);
+              if (tr.state !== "idle") tr.reset();
+            }} />
+          <TranslationExamples language={lang} onSelect={value => { setText(value); tr.reset(); }} />
           <div className="row-between">
-            <small className="muted">{text.length} / {MAX_INPUT} characters, {words.length} words</small>
+            <small className="muted" id="tts-count"><bdi>{text.length} / {MAX_INPUT}</bdi> {t("characters")}</small>
             <div className="row">
               <button type="button" className="btn btn-secondary" onClick={clear} disabled={!text && tr.state === "idle"}><Eraser size={18} />{t("clear")}</button>
               <button className="btn btn-primary" disabled={!text.trim() || tr.state === "loading"}>{tr.state === "loading" ? <Loader2 size={18} className="spin" /> : <Languages size={18} />}{t("translate")}</button>
             </div>
           </div>
 
-          <div className="row-between">
-            <span className="label">{t("status")}</span>
-            {tr.state === "idle" && <StateBadge tone="gray">{t("Ready")}</StateBadge>}
-            {tr.state === "loading" && <StateBadge tone="blue">{t("Translating")}</StateBadge>}
-            {tr.state === "done" && <StateBadge tone="green">{t("Translated")}</StateBadge>}
-            {tr.state === "notConnected" && <StateBadge tone="amber">{t("Translation service not connected")}</StateBadge>}
-            {tr.state === "error" && <StateBadge tone="red">{t("Error")}</StateBadge>}
-          </div>
+          <TranslationStatus state={tr.state} />
 
           {tr.state === "notConnected" && (
             <Alert type="warning" title={t("Translation service not connected")}>
@@ -139,17 +179,13 @@ export default function TextToSign() {
           )}
           {tr.state === "error" && <Alert type="error">{tr.message}</Alert>}
 
-          {tr.state === "done" ? <SignSequence items={tr.items} /> : words.length > 0 && (
-            <div>
-              <div className="output-label row" style={{ gap: 6 }}><Info size={14} />{t("Input words (not translated yet)")}</div>
-              <div className="chips">{words.map((w, i) => <span key={i} className={`chip${isUrdu(w) ? " urdu" : ""}`}>{w}</span>)}</div>
-            </div>
-          )}
+          {tr.state === "done" && <SignSequence items={tr.items} />}
+
         </form>
 
         <div className="card">
-          <div className="card-head"><h2>{t("avatar")}</h2>{tr.state === "done" && <small className="muted">{tr.items.length} items</small>}</div>
-          <PslAvatarViewer items={tr.items} connected={tr.state === "done"} />
+          <div className="card-head"><h2>{t("avatar")}</h2></div>
+          <PslAvatarViewer items={tr.items} connected={tr.state === "done"} loading={tr.state === "loading"} />
         </div>
       </div>
     </div>
