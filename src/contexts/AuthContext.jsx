@@ -10,11 +10,16 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sessionNotice, setSessionNotice] = useState("");
+  const [remembered, setRemembered] = useState(() => authService.remembered());
 
   useEffect(() => {
     let alive = true;
     const hydrate = () => authService.currentUser()
-      .then((u) => { if (alive) setUser(u || null); })
+      .then((u) => {
+        if (!alive) return;
+        setUser(u || null);
+        setRemembered(authService.remembered());
+      })
       .catch(() => { if (alive) setUser(null); })
       .finally(() => { if (alive) setLoading(false); });
     hydrate();
@@ -26,9 +31,10 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(async (email, password) => {
-    const u = await authService.login(email, password);
+  const login = useCallback(async (email, password, remember = false) => {
+    const u = await authService.login(email, password, remember);
     setUser(u);
+    setRemembered(authService.remembered());
     setSessionNotice("");
     return u;
   }, []);
@@ -36,13 +42,18 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async (notice = "") => {
     await authService.logout();
     setUser(null);
+    setRemembered(false);
     setSessionNotice(notice);
   }, []);
 
-  const updateUser = useCallback((patch) => setUser((u) => (u ? { ...u, ...patch } : u)), []);
+  const updateUser = useCallback((patch) => {
+    setUser((u) => (u ? { ...u, ...patch } : u));
+    setRemembered(authService.remembered());
+  }, []);
 
-  // SRS FR 41: end an idle session. The final timeout value is an open item (OI 15).
-  useIdleTimer(Boolean(user), IDLE_TIMEOUT_MINUTES * 60 * 1000, () => {
+  // SRS FR 41: end an idle session. Remembered logins keep the browser session alive; the server
+  // still expires them after SSP_SESSION_REMEMBER_SECONDS. The final timeout value is OI 15.
+  useIdleTimer(Boolean(user) && !remembered, IDLE_TIMEOUT_MINUTES * 60 * 1000, () => {
     logout("idle").catch(() => { setUser(null); setSessionNotice("idle"); });
   });
 

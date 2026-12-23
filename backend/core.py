@@ -18,6 +18,7 @@ class Config:
     mongo_database: str = field(default_factory=lambda: os.getenv("SSP_MONGO_DATABASE", "signspeakpk"))
     idle_seconds: int = field(default_factory=lambda: int(os.getenv("SSP_SESSION_IDLE_SECONDS", "1800")))
     absolute_seconds: int = field(default_factory=lambda: int(os.getenv("SSP_SESSION_ABSOLUTE_SECONDS", "43200")))
+    remember_seconds: int = field(default_factory=lambda: int(os.getenv("SSP_SESSION_REMEMBER_SECONDS", "2592000")))
     login_limit: int = field(default_factory=lambda: int(os.getenv("SSP_LOGIN_LIMIT", "5")))
     login_window_seconds: int = field(default_factory=lambda: int(os.getenv("SSP_LOGIN_WINDOW_SECONDS", "900")))
     dev_simulation: bool = field(default_factory=lambda: os.getenv("SSP_DEV_SIMULATION") == "true")
@@ -35,7 +36,8 @@ class Config:
         if self.secure and not self.origin.startswith("https://"):
             raise ValueError("Production requires an HTTPS SSP_ORIGIN.")
         if self.origin.endswith("/") or min(self.idle_seconds, self.absolute_seconds,
-                                             self.login_limit, self.login_window_seconds) < 1:
+                                             self.remember_seconds, self.login_limit,
+                                             self.login_window_seconds) < 1:
             raise ValueError("Invalid origin or session limits.")
 
     @property

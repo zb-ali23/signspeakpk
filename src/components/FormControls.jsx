@@ -2,10 +2,15 @@ import { useId, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 
-export function FormField({ label, error, hint, children, id }) {
+export function FormField({ label, error, hint, children, id, labelAction }) {
   return (
     <div className="field">
-      {label && <label htmlFor={id}>{label}</label>}
+      {labelAction ? (
+        <div className="field-heading">
+          <label htmlFor={id}>{label}</label>
+          {labelAction}
+        </div>
+      ) : label && <label htmlFor={id}>{label}</label>}
       {children}
       {hint && !error && <span className="field-hint" id={`${id}-hint`}>{hint}</span>}
       {error && <span className="field-error" id={`${id}-error`} role="alert">{error}</span>}
@@ -23,13 +28,13 @@ export function TextInput({ label, error, hint, id: givenId, ...props }) {
   );
 }
 
-export function PasswordInput({ label, error, hint, id: givenId, ...props }) {
+export function PasswordInput({ label, error, hint, id: givenId, labelAction, ...props }) {
   const auto = useId();
   const id = givenId || auto;
   const [show, setShow] = useState(false);
   const { t } = useSettings();
   return (
-    <FormField label={label} error={error} hint={hint} id={id}>
+    <FormField label={label} error={error} hint={hint} id={id} labelAction={labelAction}>
       <div className="input-group" dir="ltr">
         <input id={id} type={show ? "text" : "password"} className="input ltr" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} {...props} />
         <button type="button" className="icon-btn" onClick={() => setShow((s) => !s)} aria-label={t("showPassword")} aria-pressed={show} disabled={props.disabled}>

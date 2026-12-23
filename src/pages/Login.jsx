@@ -16,6 +16,7 @@ export default function Login() {
   const loc = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,31 +33,41 @@ export default function Login() {
     }
     setBusy(true);
     try {
-      const user = await login(email, password);
+      const user = await login(email, password, remember);
       nav(user.mustChangePassword ? "/app/change-password" : loc.state?.from || "/app", { replace: true });
     } catch (err) {
       // One general message that does not reveal which field was wrong (SRS FR 02).
-      setFormError(err.code === "locked" ? t("locked") : err.code === "unauthorized" || err.message === "invalidCredentials" ? t("invalidCredentials") : t(err.message));
+      if (err.code === "locked") setFormError(t("locked"));
+      else if (err.code === "unauthorized" || err.message === "invalidCredentials") setFormError(t("invalidCredentials"));
+      else if (["network", "timeout", "not_configured"].includes(err.code) || err.status >= 500) setFormError(t("signInUnavailable"));
+      else setFormError(t(err.message));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <form className="auth-form stack" onSubmit={submit} noValidate>
-      <h1>{t("signIn")}</h1>
-      <p className="muted">{t("signInIntro")}</p>
+    <form className="auth-form login-form stack" onSubmit={submit} noValidate>
+      <header>
+        <h1>{t("welcomeBack")}</h1>
+        <p className="subtitle">{t("signInIntro")}</p>
+      </header>
       {sessionNotice === "idle" && <Alert type="info" className="mb">{t("sessionIdle")}</Alert>}
       {formError && <Alert type="error">{formError}</Alert>}
       <GoogleSignIn />
       <div className="auth-fields">
-        <TextInput label={t("email")} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email && t(errors.email)} className="input ltr" />
-        <PasswordInput label={t("password")} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password && t(errors.password)} />
+        <TextInput label={t("email")} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email && t(errors.email)} className="input ltr" placeholder="you@example.com" required />
+        <PasswordInput
+          label={t("password")} autoComplete="current-password" value={password} placeholder={t("authPasswordPlaceholder")}
+          onChange={(e) => setPassword(e.target.value)} error={errors.password && t(errors.password)}
+          labelAction={<Link to="/forgot-password">{t("forgotPassword")}</Link>} required
+        />
       </div>
-      <div className="auth-recovery">
-        <Link to="/forgot-password">{t("forgotPassword")}</Link>
-      </div>
-      <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : <LogIn size={18} />}{t("signIn")}</button>
+      <label className="remember-row">
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+        <span>{t("keepSignedIn")}</span>
+      </label>
+      <button className="btn btn-primary btn-block btn-lg" disabled={busy} aria-busy={busy}>{busy ? <Spinner /> : <LogIn size={18} className="flip-rtl" />}{t("signIn")}</button>
       <p className="muted auth-switch">{t("noAccount")} <Link to="/register">{t("register")}</Link></p>
       {authService.devAdmin && (
         <Alert type="warning" title="Development account (DEV MOCK only)">

@@ -74,7 +74,7 @@ export default function Settings() {
     catch { notify(t("Permission was not granted, so device names cannot be shown."), "error"); }
   };
 
-  const clearDev = () => { devClearAll(); sessionStorage.removeItem("ssp.mockUser"); setConfirmDev(false); notify(t("Development data cleared. Sign in again."), "success"); setTimeout(() => window.location.assign("/login"), 800); };
+  const clearDev = () => { devClearAll(); sessionStorage.removeItem("ssp.mockUser"); localStorage.removeItem("ssp.mockUser"); localStorage.removeItem("ssp.remember"); setConfirmDev(false); notify(t("Development data cleared. Sign in again."), "success"); setTimeout(() => window.location.assign("/login"), 800); };
   const hasLabels = [...cameras, ...microphones].some((d) => d.label);
 
   return (

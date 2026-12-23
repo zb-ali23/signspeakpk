@@ -6,6 +6,7 @@ import { SettingsProvider } from "./contexts/SettingsContext.jsx";
 import { AuthProvider } from "./contexts/AuthContext.jsx";
 import { ToastProvider } from "./contexts/ToastContext.jsx";
 import "./styles/global.css";
+import "./styles/auth.css";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

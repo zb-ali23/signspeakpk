@@ -164,15 +164,15 @@ export default function Accounts() {
               <thead role="rowgroup"><tr role="row">{["Name", "Email", "Role", "Status", "Registered", "Last login", "Actions"].map(label =>
                 <th role="columnheader" key={label} scope="col">{t(label)}</th>)}</tr></thead>
               <tbody role="rowgroup">{users.items.map(user => <tr role="row" key={user.id}>
-                <RecordCell label={t("Name")}><bdi>{user.name}</bdi>{user.id === me.id && <small className="record-self">{t("You")}</small>}</RecordCell>
-                <RecordCell label={t("Email")} className="record-wide"><bdi>{user.email}</bdi></RecordCell>
-                <RecordCell label={t("Role")}><select className="select" aria-label={`${t("Role")}: ${user.email}`} value={user.role} disabled={!available}
+                <RecordCell label={t("Name")}><strong><bdi>{user.name}</bdi></strong>{user.id === me.id && <small className="record-self muted">{t("You")}</small>}</RecordCell>
+                <RecordCell label={t("Email")} className="record-wide admin-user-email"><bdi>{user.email}</bdi></RecordCell>
+                <RecordCell label={t("Role")} className="record-wide"><select className="select" aria-label={`${t("Role")}: ${user.email}`} value={user.role} disabled={!available}
                   onChange={e => open("role", user, e.target.value)}>
                   <option value="user">{t("User")}</option><option value="admin">{t("Administrator")}</option>
                 </select></RecordCell>
                 <RecordCell label={t("Status")}><span className={"badge badge-" + (user.suspended ? "red" : user.mustChangePassword ? "amber" : "green")}>{t(user.suspended ? "Suspended" : user.mustChangePassword ? "Recovery required" : "Active")}</span></RecordCell>
                 <RecordCell label={t("Registered")}>{date(user.createdAt)}</RecordCell><RecordCell label={t("Last login")}>{date(user.lastLoginAt)}</RecordCell>
-                <RecordCell label={t("Actions")} className="record-wide"><div className="row">
+                <RecordCell label={t("Actions")} className="record-wide"><div className="row admin-user-actions">
                   <button className="btn btn-secondary btn-sm" disabled={!available}
                     onClick={() => open(user.suspended ? "reactivate" : "suspend", user)}>{t(user.suspended ? "Reactivate" : "Suspend")}</button>
                   <button className="btn btn-secondary btn-sm" disabled={!available} onClick={() => open("revoke", user)}>{t("Revoke sessions")}</button>

@@ -58,7 +58,8 @@ export default function GoogleSignIn({ link = false, linked = false }) {
       ) : (
         <>
           <button type="button" className="google-signin" onClick={start} disabled={busy} aria-busy={busy}>
-            <img src={googleButton} alt={t("googleSignIn")} />
+            <span className="google-signin-mark" aria-hidden="true"><img src={googleButton} alt="" /></span>
+            <span>{t("googleSignIn")}</span>
           </button>
           <div className="method-separator">{t("Or use email")}</div>
         </>

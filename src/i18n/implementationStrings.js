@@ -1,6 +1,6 @@
 export const IMPLEMENTATION_STRINGS = {
   "en": {
-    "googleSignIn": "Sign in with Google",
+    "googleSignIn": "Continue with Google",
     "googleWrongOrigin": "Google sign-in uses the app’s registered address.",
     "googleOpenRegisteredAddress": "Open the registered address",
     "googleLink": "Link Google account",
@@ -83,7 +83,7 @@ export const IMPLEMENTATION_STRINGS = {
     "manageHistory": "Manage history"
   },
   "ur": {
-    "googleSignIn": "گوگل سے سائن اِن کریں",
+    "googleSignIn": "گوگل کے ساتھ جاری رکھیں",
     "googleWrongOrigin": "گوگل سے سائن اِن کرنے کے لیے ایپ کا رجسٹرڈ پتہ استعمال کریں۔",
     "googleOpenRegisteredAddress": "رجسٹرڈ پتہ کھولیں",
     "googleLink": "گوگل اکاؤنٹ منسلک کریں",

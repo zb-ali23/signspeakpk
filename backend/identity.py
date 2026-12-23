@@ -35,6 +35,7 @@ class Payload(BaseModel):
 class Credentials(Payload):
     email: Annotated[str, StringConstraints(max_length=254)]
     password: Password
+    remember: bool = False
 
     @field_validator("email")
     @classmethod
@@ -74,42 +75,49 @@ def public_user(user):
             "googleLinked": bool(user.get("googleSubject")), "hasPassword": bool(user.get("passwordHash"))}
 
 
-def auth_response(user, token):
-    return {"user": public_user(user), "csrfToken": digest("csrf:" + token)}
+def auth_response(user, token, remembered):
+    return {"user": public_user(user), "csrfToken": digest("csrf:" + token), "remembered": remembered}
 
 
-def persist_session(request, user, recovery=False, transaction=None):
+def session_window(config, remember):
+    return config.remember_seconds if remember else config.absolute_seconds
+
+
+def persist_session(request, user, recovery=False, transaction=None, remember=False):
     config, db = state(request)
     previous = request.cookies.get(config.cookie)
     if previous:
         db.sessions.delete_one({"_id": digest(previous)}, session=transaction)
     token = token_urlsafe(32)
     timestamp = now()
+    window = session_window(config, remember)
     db.sessions.insert_one({"_id": digest(token), "userId": user["_id"],
-                            "authVersion": user["authVersion"], "recovery": recovery,
-                            "expiresAt": timestamp + timedelta(seconds=config.absolute_seconds),
+                            "authVersion": user["authVersion"], "recovery": recovery, "remembered": remember,
+                            "idleWindow": config.remember_seconds if remember else config.idle_seconds,
+                            "expiresAt": timestamp + timedelta(seconds=window),
                             "lastSeen": timestamp}, session=transaction)
     return token
 
 
-def send_session(request, response, user, token):
+def send_session(request, response, user, token, remember=False):
     config, _ = state(request)
-    set_cookie(response, config, config.cookie, token, config.absolute_seconds)
-    return auth_response(user, token)
+    set_cookie(response, config, config.cookie, token, session_window(config, remember))
+    return auth_response(user, token, remember)
 
 
-def issue_session(request, response, user):
-    return send_session(request, response, user, persist_session(request, user))
+def issue_session(request, response, user, remember=False):
+    return send_session(request, response, user, persist_session(request, user, remember=remember),
+                        remember=remember)
 
 
-def sign_in(request, response, user):
+def sign_in(request, response, user, remember=False):
     _, db = state(request)
     current = db.users.find_one_and_update(
         {"_id": user["_id"], "authVersion": user["authVersion"], "suspendedAt": {"$exists": False}},
         {"$set": {"lastLoginAt": now()}}, return_document=ReturnDocument.AFTER)
     if not current:
         raise HTTPException(401, "Invalid credentials.")
-    return issue_session(request, response, current)
+    return issue_session(request, response, current, remember=remember)
 
 
 def session_user(request: Request):
@@ -125,14 +133,17 @@ def session_user(request: Request):
             raise HTTPException(403, "Session changed. Refresh the account.",
                                 headers={"X-Session-Changed": "true"})
     timestamp = now()
-    query = {"_id": digest(token), "expiresAt": {"$gt": timestamp},
-             "lastSeen": {"$gt": timestamp - timedelta(seconds=config.idle_seconds)}}
-    session = db.sessions.find_one_and_update(query, {"$max": {"lastSeen": timestamp}})
-    if session:
-        user = db.users.find_one({"_id": session["userId"], "authVersion": session["authVersion"],
-                                  "suspendedAt": {"$exists": False}})
-        if user:
-            return user, token, session
+    base = {"_id": digest(token), "expiresAt": {"$gt": timestamp}}
+    known = db.sessions.find_one(base)
+    if known:
+        idle = timedelta(seconds=known.get("idleWindow", config.idle_seconds))
+        session = db.sessions.find_one_and_update(
+            {**base, "lastSeen": {"$gt": timestamp - idle}}, {"$max": {"lastSeen": timestamp}})
+        if session:
+            user = db.users.find_one({"_id": session["userId"], "authVersion": session["authVersion"],
+                                      "suspendedAt": {"$exists": False}})
+            if user:
+                return user, token, session
     raise HTTPException(401, "Session expired. Sign in again.")
 
 
@@ -212,21 +223,26 @@ def login(data: Credentials, request: Request, response: Response):
                 return_document=ReturnDocument.AFTER, session=transaction)
             if not redeemed:
                 raise HTTPException(401, "Invalid email or password.")
-            token = persist_session(request, redeemed, recovery=True, transaction=transaction)
+            token = persist_session(request, redeemed, recovery=True, transaction=transaction,
+                                    remember=data.remember)
             db.login_attempts.delete_one({"_id": attempt_id}, session=transaction)
             return redeemed, token
 
         with db.client.start_session() as transaction:
             redeemed, token = transaction.with_transaction(redeem)
-        return send_session(request, response, redeemed, token)
+        return send_session(request, response, redeemed, token, remember=data.remember)
     db.login_attempts.delete_one({"_id": attempt_id})
-    return sign_in(request, response, user)
+    return sign_in(request, response, user, remember=data.remember)
 
 
 @router.get("/auth/me")
-def me(auth=Depends(session_user)):
-    user, token, _ = auth
-    return auth_response(user, token)
+def me(request: Request, auth=Depends(session_user)):
+    user, token, session = auth
+    config, _ = state(request)
+    # Sessions created before the flag was stored can be identified by their idle window.
+    remembered = session.get("remembered", session.get("idleWindow") == config.remember_seconds
+                             and config.remember_seconds != config.idle_seconds)
+    return auth_response(user, token, remembered)
 
 
 @router.post("/auth/logout", status_code=204)
