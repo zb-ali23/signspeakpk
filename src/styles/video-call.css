@@ -1,0 +1,225 @@
+.video-call-page {
+  --call-gap: clamp(16px, 1.4vw, 20px);
+  gap: var(--call-gap);
+}
+
+.video-call-page .text-sign-heading h1 { margin: 0; }
+
+.video-call-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--call-gap);
+}
+
+.video-call-side {
+  display: grid;
+  gap: var(--call-gap);
+  min-inline-size: 0;
+}
+
+.video-call-page .video-call-card {
+  display: grid;
+  gap: 14px;
+  min-inline-size: 0;
+  padding: clamp(16px, 1.35vw, 22px);
+  border-color: var(--text-sign-border);
+  border-radius: 16px;
+  box-shadow: 0 2px 7px rgb(11 33 48 / 6%);
+}
+
+.call-recipient {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 10px;
+  margin-block-start: 5px;
+}
+
+.call-email-field { position: relative; min-inline-size: 0; }
+
+.call-email-field svg {
+  position: absolute;
+  inset-block-start: 13px;
+  inset-inline-start: 12px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.call-email-field .input { padding-left: 37px; }
+.call-email-field:dir(rtl) .input { padding: 9px 37px 9px 12px; }
+.call-recipient .field-error { grid-column: 1 / -1; }
+
+.call-media {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.call-media-toolbar {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 5px;
+  inset-inline-end: 5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.call-media-toolbar .call-expand { color: #fff; }
+.call-expand:hover { background: rgb(148 163 184 / 16%); }
+
+.call-has-feed .call-media-toolbar {
+  position: static;
+  justify-content: space-between;
+}
+
+.call-has-feed .call-expand {
+  margin-inline-start: auto;
+  color: var(--text-sign-ink);
+}
+
+.call-viewport { position: relative; min-inline-size: 0; }
+
+.video-call-page .call-stage {
+  inline-size: 100%;
+  max-block-size: clamp(220px, 47svh, 390px);
+}
+
+.video-call-page .call-has-feed .call-stage { max-block-size: clamp(190px, 38svh, 360px); }
+
+.call-stage video,
+.call-local-preview video {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.call-local-preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.call-local-preview video { transform: scaleX(-1); }
+
+.call-stage-message {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 14px;
+}
+
+.call-stage-message strong { color: #fff; font-size: 1.0625rem; }
+
+.call-viewport .call-self { margin-block-start: 10px; }
+.call-viewport .call-self video { inline-size: min(7.5rem, 100%); }
+.call-viewport .call-self .muted { font-size: 0.875rem; }
+
+.call-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.call-microphone {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-block-size: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--text-sign-border);
+  border-radius: 10px;
+  font-size: 0.875rem;
+}
+
+.call-microphone-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-sign-ink);
+  font-weight: 650;
+}
+
+.call-microphone .muted { margin-inline-start: auto; }
+
+.call-mic-level {
+  appearance: none;
+  inline-size: min(27%, 8rem);
+  min-inline-size: 2.75rem;
+  block-size: 12px;
+  border: 0;
+  background: #d0d9e1;
+  mask-image: repeating-linear-gradient(to right, #000 0 5px, transparent 5px 9px);
+}
+
+.call-mic-level::-webkit-meter-bar { border: 0; background: #d0d9e1; }
+.call-mic-level::-webkit-meter-optimum-value { background: var(--blue); }
+.call-mic-level::-moz-meter-bar { background: var(--blue); }
+
+.call-captions-card .text-sign-card-head { min-block-size: 30px; margin-block-end: 8px; }
+
+.call-captions-card .subtitle-panel {
+  max-block-size: clamp(6rem, 23svh, 12rem);
+  padding: 9px 11px;
+  background: #eef2f6;
+}
+
+.video-call-page .avatar-workspace:not(:fullscreen):not(.avatar-expanded) .avatar-stage {
+  block-size: clamp(170px, calc(35svh - 80px), 290px);
+}
+
+.video-call-page .avatar-workspace .avatar-controls { margin-block-start: 0; }
+
+.video-call-panels:has(.call-expanded, .avatar-expanded) { grid-template-columns: minmax(0, 1fr); }
+.video-call-page .call-expanded .call-stage { max-block-size: 65svh; }
+
+.call-media:fullscreen {
+  box-sizing: border-box;
+  padding: 12px;
+  overflow: auto;
+  background: var(--card);
+}
+
+.call-media:fullscreen .call-viewport {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 160px;
+}
+
+.video-call-page .call-media:fullscreen .call-stage {
+  flex: 1;
+  max-block-size: none;
+  min-block-size: 150px;
+  aspect-ratio: auto;
+}
+
+.call-media:fullscreen:not(.call-has-feed) .call-media-toolbar {
+  inset-block-start: 18px;
+  inset-inline-end: 18px;
+}
+
+@container text-sign (width < 760px) {
+  .video-call-panels { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (width >= 1024px) and (height <= 760px) {
+  .video-call-side { gap: 12px; }
+  .video-call-page .video-call-card { padding-block: 13px; }
+  .call-captions-card .text-sign-card-head { margin-block-end: 4px; }
+  .call-captions-card .subtitle-panel { padding-block: 7px; }
+}
+
+@media (width <= 640px) {
+  .video-call-page .call-recipient .btn { padding-inline: 9px; }
+  .video-call-page .call-stage { max-block-size: none; }
+}

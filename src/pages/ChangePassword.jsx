@@ -1,8 +1,8 @@
 // Change password (SRS FR 39). Also used after an administrator issues a temporary password,
 // in which case the user must set a new password before using the application.
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { KeyRound } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft, KeyRound, LockKeyhole } from "lucide-react";
 import { PasswordInput } from "../components/FormControls.jsx";
 import { Alert, Spinner } from "../components/Feedback.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
@@ -26,13 +26,17 @@ export default function ChangePassword() {
 
   const submit = async (e) => {
     e.preventDefault();
+    const formElement = e.currentTarget;
     const errs = {};
     if (!form.current) errs.current = "required";
     const p = validatePassword(form.next); if (p) errs.next = p;
     if (!errs.next && form.next === form.current) errs.next = "samePassword";
     if (form.confirm !== form.next) errs.confirm = "passwordMismatch";
     setErrors(errs);
-    if (Object.keys(errs).length) return;
+    if (Object.keys(errs).length) {
+      requestAnimationFrame(() => formElement.querySelector('[aria-invalid="true"]')?.focus());
+      return;
+    }
     setBusy(true); setFailure("");
     try {
       await authService.changePassword(form.current, form.next);
@@ -52,11 +56,14 @@ export default function ChangePassword() {
       {forced && <Alert type="warning" title={t("Set a new password")}>{t("Your administrator issued a temporary password. Choose a new password to continue using SignSpeakPK.")}</Alert>}
       {failure && <Alert type="error">{failure}</Alert>}
       <form className="card" onSubmit={submit} noValidate>
-        <PasswordInput label={forced ? "Temporary password" : t("currentPassword")} autoComplete="current-password" value={form.current} onChange={set("current")} error={msg(errors.current)} />
-        <PasswordInput label={t("newPassword")} autoComplete="new-password" value={form.next} onChange={set("next")} error={msg(errors.next)} />
+        <PasswordInput label={t(forced ? "Temporary password" : "currentPassword")} leadingIcon={LockKeyhole} autoComplete="current-password" value={form.current} onChange={set("current")} error={msg(errors.current)} />
+        <PasswordInput label={t("newPassword")} leadingIcon={LockKeyhole} autoComplete="new-password" value={form.next} onChange={set("next")} error={msg(errors.next)} />
         {form.next && <div className="meter" style={{ margin: "-6px 0 14px" }} aria-label={`Password strength ${strength} of 4`}><span style={{ width: `${(strength / 4) * 100}%`, background: strength < 2 ? "var(--red)" : strength < 3 ? "var(--amber)" : "var(--green)" }} /></div>}
-        <PasswordInput label={t("confirmPassword")} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} error={msg(errors.confirm)} />
-        <button className="btn btn-primary btn-block" disabled={busy}>{busy ? <Spinner /> : <KeyRound size={18} />}{t("changePassword")}</button>
+        <PasswordInput label={t("confirmPassword")} leadingIcon={LockKeyhole} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} error={msg(errors.confirm)} />
+        <div className="row-between">
+          {!forced && <Link to="/app/profile" className="btn btn-secondary"><ArrowLeft size={16} className="flip-rtl" aria-hidden="true" />{t("profile")}</Link>}
+          <button className="btn btn-primary" disabled={busy}>{busy ? <Spinner /> : <KeyRound size={18} aria-hidden="true" />}{t("changePassword")}</button>
+        </div>
       </form>
     </div>
   );

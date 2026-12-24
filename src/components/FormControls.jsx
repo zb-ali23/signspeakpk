@@ -18,25 +18,27 @@ export function FormField({ label, error, hint, children, id, labelAction }) {
   );
 }
 
-export function TextInput({ label, error, hint, id: givenId, ...props }) {
+export function TextInput({ label, error, hint, id: givenId, leadingIcon: Icon, ...props }) {
   const auto = useId();
   const id = givenId || auto;
+  const input = <input id={id} className="input" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} {...props} />;
   return (
     <FormField label={label} error={error} hint={hint} id={id}>
-      <input id={id} className="input" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} {...props} />
+      {Icon ? <div className="input-with-leading-icon"><Icon className="input-leading-icon" size={18} aria-hidden="true" />{input}</div> : input}
     </FormField>
   );
 }
 
-export function PasswordInput({ label, error, hint, id: givenId, labelAction, ...props }) {
+export function PasswordInput({ label, error, hint, hintId, id: givenId, labelAction, leadingIcon: Icon, ...props }) {
   const auto = useId();
   const id = givenId || auto;
   const [show, setShow] = useState(false);
   const { t } = useSettings();
   return (
     <FormField label={label} error={error} hint={hint} id={id} labelAction={labelAction}>
-      <div className="input-group" dir="ltr">
-        <input id={id} type={show ? "text" : "password"} className="input ltr" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} {...props} />
+      <div className={Icon ? "input-group input-with-leading-icon" : "input-group"} dir="ltr">
+        {Icon && <Icon className="input-leading-icon" size={18} aria-hidden="true" />}
+        <input id={id} type={show ? "text" : "password"} className="input ltr" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : hintId} {...props} />
         <button type="button" className="icon-btn" onClick={() => setShow((s) => !s)} aria-label={t("showPassword")} aria-pressed={show} disabled={props.disabled}>
           {show ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>

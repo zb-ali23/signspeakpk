@@ -7,19 +7,19 @@ function Shell({ icon: Icon, code, title, text, inApp }) {
   const { t } = useSettings();
   const { user } = useAuth();
   const content = (
-    <div className="card" style={{ maxWidth: 520, margin: inApp ? "40px auto" : "0 auto", textAlign: "center", padding: 36 }}>
-      <Icon size={44} color="var(--navy)" aria-hidden="true" />
-      <div className="muted" style={{ marginTop: 10, fontWeight: 700, letterSpacing: ".1em" }}>{code}</div>
+    <section className="card error-card">
+      <span className="error-icon"><Icon size={24} aria-hidden="true" /></span>
+      <div className="error-code"><bdi>{code}</bdi></div>
       <h1>{title}</h1>
       <p className="muted">{text}</p>
-      <div className="row" style={{ justifyContent: "center" }}>
+      <div className="row error-actions">
         <Link className="btn btn-primary" to={user ? "/app" : "/login"}>{t(user ? "Go to dashboard" : "signIn")}</Link>
         <Link className="btn btn-secondary" to="/">{t("Home")}</Link>
       </div>
-    </div>
+    </section>
   );
   if (inApp) return content;
-  return <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 20 }}>{content}</div>;
+  return <main className="motion-page error-page">{content}</main>;
 }
 
 export function NotFound({ inApp }) {

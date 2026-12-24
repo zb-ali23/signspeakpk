@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowLeft, KeyRound, LockKeyhole } from "lucide-react";
 import { Alert, PageLoader } from "../components/Feedback.jsx";
 import { PasswordInput } from "../components/FormControls.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
@@ -45,19 +46,19 @@ function ResetForm() {
     }
   }
 
-  return <div className="stack">
-    <h1>{t("Reset password")}</h1>
+  return <div className="stack support-form">
+    <header><span className="support-icon"><KeyRound size={22} aria-hidden="true" /></span><h1>{t("Reset password")}</h1></header>
     {completed ? <Alert type="success">{t("Password updated. Sign in with your new password.")}</Alert> :
       !/^[A-Za-z0-9_-]{43}$/.test(token) ? <Alert type="error">{t("Open the link from your password reset email.")}</Alert> :
         <form className="stack" onSubmit={submit}>
           <p>{t("Use at least 8 characters with letters and a number.")}</p>
           {error && <Alert type="error">{t(error)}</Alert>}
-          <PasswordInput label={t("newPassword")} autoComplete="new-password" minLength={8} maxLength={128} required
+          <PasswordInput label={t("newPassword")} autoComplete="new-password" minLength={8} maxLength={128} leadingIcon={LockKeyhole} required
             value={password} onChange={e => setPassword(e.target.value)} />
-          <PasswordInput label={t("confirmPassword")} autoComplete="new-password" minLength={8} maxLength={128} required
+          <PasswordInput label={t("confirmPassword")} autoComplete="new-password" minLength={8} maxLength={128} leadingIcon={LockKeyhole} required
             value={confirmation} onChange={e => setConfirmation(e.target.value)} />
           <button className="btn btn-primary" disabled={busy}>{t("Set new password")}</button>
         </form>}
-    <Link to="/login">{t("Back to sign in")}</Link>
+    <Link to="/login" className="btn btn-secondary btn-block"><ArrowLeft size={16} className="flip-rtl" aria-hidden="true" />{t("Back to sign in")}</Link>
   </div>;
 }

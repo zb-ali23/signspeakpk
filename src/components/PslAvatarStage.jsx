@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AnimationMixer, Box3, FrontSide, ImageLoader, LoopOnce, NeutralToneMapping, Quaternion, SRGBColorSpace, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -81,9 +81,21 @@ async function prepareMaterials(model, mobile) {
       if (!["m006_body", "m006_head", "m006_opacity"].includes(material.name)) continue;
       // The glTF default is fully metallic. Skin, fabric and hair are dielectric.
       material.metalness = 0;
-      if (mobile) {
-        if (material.transparent) material.forceSinglePass = true;
-        else material.side = FrontSide;
+      if (material.name === "m006_opacity") {
+        // Hair cards are dielectric and can be rendered in one pass. Keep their blended edges.
+        material.forceSinglePass = true;
+        if (!mobile) {
+          material.roughness = 0.9;
+          material.specularIntensity = 0.35;
+          material.specularColor?.setScalar(1);
+          material.alphaTest = 0.04;
+        }
+      } else {
+        material.side = FrontSide;
+        if (!mobile) {
+          material.roughness = material.name === "m006_head" ? 0.76 : 0.88;
+          if (material.name === "m006_head") material.normalScale.multiplyScalar(0.88);
+        }
       }
       if (material.name === "m006_body" && material.map) body = material;
     }
@@ -100,22 +112,34 @@ async function prepareMaterials(model, mobile) {
   }
 }
 
-function configureRenderer({ gl }) {
+function configureRenderer(gl, model, mobile) {
   gl.outputColorSpace = SRGBColorSpace;
   gl.toneMapping = NeutralToneMapping;
-  gl.toneMappingExposure = 1;
+  gl.toneMappingExposure = mobile ? 1 : 1.13;
+  if (!mobile) {
+    const anisotropy = Math.min(4, gl.capabilities.getMaxAnisotropy());
+    model.traverse((mesh) => {
+      for (const material of [mesh.material].flat().filter(Boolean)) {
+        // The GLB already uses mipmapped trilinear filtering. Improve angled color-map sampling.
+        if (material.map) material.map.anisotropy = anisotropy;
+      }
+    });
+  }
 }
 
-function AvatarModel({ model, rig, clipUrl, playing, speed, replay, onEnded, onClipState, playbackClock, frameTime, mobile }) {
+function AvatarModel({ model, rig, clipUrl, playing, speed, replay, onEnded, onClipState, onPlaybackProgress, playbackClock, frameTime, mobile, onLowerResolution }) {
   const [action, setAction] = useState(null);
   const mixer = useMemo(() => new AnimationMixer(model), [model]);
-  const { invalidate, setDpr, viewport, size, gl } = useThree();
+  const { invalidate, viewport, size, gl } = useThree();
   const slowFrames = useRef(0);
+  const lastProgress = useRef(0);
   const outgoingPose = useRef(null);
   const playbackContinues = useRef(playing);
   playbackContinues.current = playing;
   const ratio = size.width / (size.height || 1);
-  const zoom = size.height / Math.max(0.66, 0.80 / ratio);
+  // Animated framing keeps the lower hands visible through the conversation.
+  const centerY = clipUrl ? 0.683 : 0.719;
+  const zoom = size.height / Math.max(clipUrl ? 0.66 : 0.61, 0.80 / ratio);
 
   useEffect(() => {
     const ended = () => onEnded();
@@ -147,6 +171,8 @@ function AvatarModel({ model, rig, clipUrl, playing, speed, replay, onEnded, onC
       next.paused = true;
       setAction(next);
       onClipState("ready", clipUrl);
+      lastProgress.current = 0;
+      onPlaybackProgress?.(0, clip.duration);
       invalidate();
     }).catch(() => {
       if (controller.signal.aborted) return;
@@ -165,7 +191,7 @@ function AvatarModel({ model, rig, clipUrl, playing, speed, replay, onEnded, onC
         invalidate();
       }
     };
-  }, [clipUrl, rig, mixer, invalidate, onClipState, replay]);
+  }, [clipUrl, rig, mixer, invalidate, onClipState, onPlaybackProgress, replay]);
 
   useEffect(() => {
     if (!action) return;
@@ -185,11 +211,19 @@ function AvatarModel({ model, rig, clipUrl, playing, speed, replay, onEnded, onC
   useFrame((_, dt) => {
     if (!playing || !action) return;
     mixer.update(playbackClock ? Math.max(0, playbackClock() - action.time) : Math.min(dt, 0.05));
+    if (onPlaybackProgress) {
+      const duration = action.getClip().duration;
+      const time = Math.min(action.time, duration);
+      if (Math.abs(time - lastProgress.current) >= 0.125 || (time === duration && time !== lastProgress.current)) {
+        lastProgress.current = time;
+        onPlaybackProgress(time, duration);
+      }
+    }
     if (!mobile) {
-      if (dt > 0.04 && dt < 0.15) slowFrames.current++;
+      if (dt > 0.04 && dt < 0.18) slowFrames.current++;
       else slowFrames.current = Math.max(0, slowFrames.current - 1);
-      if (slowFrames.current > 12 && viewport.dpr > 0.75) {
-        setDpr(Math.max(0.75, viewport.dpr - 0.25));
+      if (slowFrames.current >= 16 && viewport.dpr > 0.75) {
+        onLowerResolution();
         slowFrames.current = 0;
       }
     }
@@ -204,23 +238,23 @@ function AvatarModel({ model, rig, clipUrl, playing, speed, replay, onEnded, onC
   }, [gl, onClipState]);
 
   return <>
-    <StageCamera zoom={zoom} />
-    <hemisphereLight args={["#ffffff", "#f2f2f2", 1.45]} />
-    <directionalLight position={[1.5, 2, 4]} intensity={2.1} />
-    <directionalLight position={[-2, 0.5, 3]} intensity={0.9} />
+    <StageCamera zoom={zoom} centerY={centerY} />
+    <hemisphereLight args={mobile ? ["#ffffff", "#f2f2f2", 1.45] : ["#f6faff", "#d3d7df", 1.85]} />
+    <directionalLight position={mobile ? [1.5, 2, 4] : [1.65, 2.3, 4]} color={mobile ? "#ffffff" : "#fffaf5"} intensity={mobile ? 2.1 : 2.4} />
+    <directionalLight position={mobile ? [-2, 0.5, 3] : [-2.2, 2.6, -2.4]} color={mobile ? "#ffffff" : "#e3f2ff"} intensity={mobile ? 0.9 : 0.6} />
     <primitive object={model} />
   </>;
 }
 
-function StageCamera({ zoom }) {
+function StageCamera({ zoom, centerY }) {
   const { camera, invalidate } = useThree();
   useEffect(() => {
-    camera.position.set(0, 0.683, 3);
-    camera.lookAt(0, 0.683, 0);
+    camera.position.set(0, centerY, 3);
+    camera.lookAt(0, centerY, 0);
     camera.zoom = zoom;
     camera.updateProjectionMatrix();
     invalidate();
-  }, [camera, zoom, invalidate]);
+  }, [camera, zoom, centerY, invalidate]);
   return null;
 }
 
@@ -233,6 +267,9 @@ class WebGLBoundary extends Component {
 export default function PslAvatarStage(props) {
   const { t } = useSettings();
   const [mobile] = useState(() => window.matchMedia("(max-width: 600px), (pointer: coarse)").matches);
+  const [deviceDpr] = useState(() => Math.min(window.devicePixelRatio || 1, 2));
+  const [playbackDpr, setPlaybackDpr] = useState(deviceDpr);
+  const lowerResolution = useCallback(() => setPlaybackDpr(value => Math.max(0.75, value - 0.125)), []);
   const [asset, setAsset] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -261,11 +298,11 @@ export default function PslAvatarStage(props) {
   if (!asset) return <p role="status" className="avatar-status">{t("avatarLoading")}</p>;
   return (
     <WebGLBoundary fallback={fallback}>
-      <Canvas orthographic dpr={mobile ? 1 : [0.9, 1.5]} frameloop="demand" fallback={fallback}
+      <Canvas orthographic dpr={mobile ? 1 : props.playing ? playbackDpr : Math.max(deviceDpr, 1.25)} frameloop="demand" fallback={fallback}
         gl={{ alpha: true, antialias: !mobile, powerPreference: "low-power" }}
-        onCreated={configureRenderer}
+        onCreated={({ gl }) => configureRenderer(gl, asset.model, mobile)}
         aria-label={t("avatar")}>
-        <AvatarModel {...asset} {...props} mobile={mobile} />
+        <AvatarModel {...asset} {...props} mobile={mobile} onLowerResolution={lowerResolution} />
       </Canvas>
     </WebGLBoundary>
   );

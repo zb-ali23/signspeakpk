@@ -1,10 +1,11 @@
 // One to one video call with subtitles and avatar panel (SRS FR 24 to FR 26, FR 50, UI 07, CI 03).
 // Media is real (getUserMedia + RTCPeerConnection). The call is only shown as connected when the peer
 // connection reports it. Captions and avatar items arrive only from the backend through signaling.
-import { useEffect, useState } from "react";
-import { Phone, PhoneIncoming, RefreshCw, UserRound, Wifi, WifiOff, Video } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Mail, Maximize, Minimize, Phone, PhoneIncoming, RefreshCw, UserRound, Wifi, WifiOff, Video, VideoOff } from "lucide-react";
 import VideoCallControls from "../components/VideoCallControls.jsx";
 import SubtitlePanel from "../components/SubtitlePanel.jsx";
+import CallMicrophone from "../components/CallMicrophone.jsx";
 import PslAvatarViewer from "../components/PslAvatarViewer.jsx";
 import Modal from "../components/Modal.jsx";
 import { Alert } from "../components/Feedback.jsx";
@@ -15,6 +16,8 @@ import { useWebRTCCall } from "../hooks/useWebRTCCall.js";
 import { MEDIA_ERROR_TEXT } from "../hooks/useMediaDevices.js";
 import { formatDuration, participantName } from "../utils/format.js";
 import { validateEmail } from "../utils/validation.js";
+import "../styles/text-to-sign.css";
+import "../styles/video-call.css";
 
 const SIGNAL_TEXT = { notConfigured: ["gray", "Calling unavailable"], connecting: ["blue", "Connecting calling service"], connected: ["green", "Calling service connected"], disconnected: ["amber", "Calling service disconnected"], failed: ["red", "Calling service unavailable"] };
 const CALL_TEXT = { idle: ["gray", "No active call"], calling: ["blue", "Calling"], incoming: ["blue", "Incoming call"], connecting: ["blue", "Connecting media"], connected: ["green", "Connected"], ended: ["gray", "Call ended"], failed: ["red", "Connection failed"] };
@@ -32,11 +35,40 @@ export default function VideoCall() {
   const [to, setTo] = useState("");
   const [toError, setToError] = useState("");
   const [requestingMedia, setRequestingMedia] = useState(false);
+  const mediaPanel = useRef(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const seconds = useTicker(call.callState === "connected" ? call.startedAt : null);
   const deafProfile = user?.profile === "deaf";
   const inCall = ["calling", "connecting", "connected"].includes(call.callState);
+  const connected = call.callState === "connected";
+  const callingUnavailable = ["notConfigured", "disconnected", "failed"].includes(call.signalState);
+  const localPreview = !inCall && call.hasLocalMedia && call.camOn;
   const [sTone, sText] = SIGNAL_TEXT[call.signalState] || SIGNAL_TEXT.disconnected;
   const [cTone, cText] = CALL_TEXT[call.callState] || CALL_TEXT.idle;
+
+  useEffect(() => {
+    const update = () => setFullscreen(document.fullscreenElement === mediaPanel.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+
+  useEffect(() => {
+    if (expanded) mediaPanel.current?.scrollIntoView({ block: "start" });
+  }, [expanded]);
+
+  const expandVideo = async () => {
+    if (fullscreen) {
+      await document.exitFullscreen().catch(() => {});
+    } else if (expanded) {
+      setExpanded(false);
+    } else if (document.fullscreenEnabled && mediaPanel.current?.requestFullscreen) {
+      try { await mediaPanel.current.requestFullscreen(); }
+      catch { setExpanded(true); }
+    } else {
+      setExpanded(true);
+    }
+  };
 
   const placeCall = async (e) => {
     e.preventDefault();
@@ -59,69 +91,88 @@ export default function VideoCall() {
   };
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="page-head">
-        <div>
-          <h1>{t("videoCall")}</h1>
-          <p>{t("Call another registered user by email. Captions appear below or beside the video.")}</p>
+    <div className="text-sign-page video-call-page">
+      <header className="text-sign-heading">
+        <h1>{t("Start a video call")}</h1>
+        <div className="row">
+          {call.signalState !== "notConfigured" && <span role="status"><StateBadge tone={sTone}>{call.signalState === "connected" ? <Wifi size={14} aria-hidden="true" /> : <WifiOff size={14} aria-hidden="true" />} {t(sText)}</StateBadge></span>}
+          <span role="status"><StateBadge tone={cTone}>{t(cText)}</StateBadge></span>
+          {["disconnected", "failed"].includes(call.signalState) && <button className="btn btn-ghost btn-sm" onClick={call.reconnectSignal}><RefreshCw size={14} aria-hidden="true" />{t("Reconnect")}</button>}
         </div>
-      </div>
+      </header>
 
-      <div className="row">
-        {call.signalState !== "notConfigured" && <span role="status"><StateBadge tone={sTone}>{call.signalState === "connected" ? <Wifi size={14} /> : <WifiOff size={14} />} {t(sText)}</StateBadge></span>}
-        <span role="status"><StateBadge tone={cTone}>{t(cText)}</StateBadge></span>
-        {["disconnected", "failed"].includes(call.signalState) && <button className="btn btn-ghost btn-sm" onClick={call.reconnectSignal}><RefreshCw size={14} />{t("Reconnect")}</button>}
-      </div>
-
-      {call.signalState === "notConfigured" && (
-        <Alert type="info" title={t("Calling unavailable")}>
+      {callingUnavailable && (
+        <Alert type="warning">
           {t("Calling is currently unavailable. You can still test your camera and microphone.")}
         </Alert>
       )}
       {call.mediaError && <Alert type="error" title={t("Camera or microphone problem")}>{t(MEDIA_ERROR_TEXT[call.mediaError] || MEDIA_ERROR_TEXT.unknown)}</Alert>}
       {call.message && <Alert type={call.callState === "failed" ? "error" : "info"}>{t(call.message)}</Alert>}
 
-      <div className="call-grid">
-        <div className="card stack">
-          <div className="call-stage" hidden={!inCall}>
-            <video ref={call.remoteVideo} playsInline aria-label={t("Remote participant video")} style={{ display: call.callState === "connected" ? "block" : "none" }} />
-            {call.callState !== "connected" && (
-              <div>
-                <UserRound size={64} aria-hidden="true" />
-                <div style={{ marginTop: 6 }}>{call.callState === "calling" ? <>{t("Calling")} <bdi>{to}</bdi></> : call.callState === "connecting" ? t("Connecting media") : t("Remote participant video appears here")}</div>
-              </div>
-            )}
-            {call.callState === "connected" && <div className="top-left"><span className="pill-dark"><span className="live-dot" /><bdi>{formatDuration(seconds, settings.uiLanguage)}</bdi></span></div>}
-          </div>
-          <div className="call-self" hidden={!call.hasLocalMedia && !inCall}>
-            <video ref={call.localVideo} playsInline muted aria-label={t("Your camera")} />
-            <div className="stack">
-              <strong>{t("Your camera")}</strong>
-              <small className="muted">{t(call.camOn ? "Camera on" : "Camera off")} · {t(call.micOn ? "Microphone on" : "Microphone muted")}</small>
-            </div>
-          </div>
-          {(call.hasLocalMedia || inCall) && <VideoCallControls micOn={call.micOn} camOn={call.camOn} onMic={call.toggleMic} onCam={call.toggleCam} onEnd={call.hangup} canEnd={inCall} />}
+      <div className="video-call-panels">
+        <div className="card video-call-card">
           {!inCall && (
-            <form className="row filter-bar" onSubmit={placeCall} noValidate>
-              <div style={{ flex: "1 1 12rem", minWidth: 0 }}>
-                <label className="label" htmlFor="call-to">{t("Email of the person to call")}</label>
-                <input id="call-to" className="input ltr" type="email" autoComplete="email" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={Boolean(toError)} aria-describedby={toError ? "call-to-error" : undefined} />
+            <form onSubmit={placeCall} noValidate>
+              <label className="label" htmlFor="call-to">{t("Recipient email")}</label>
+              <div className="call-recipient">
+                <div className="call-email-field">
+                  <Mail size={18} aria-hidden="true" />
+                  <input id="call-to" className="input" dir="ltr" type="email" autoComplete="email" value={to} onChange={(e) => setTo(e.target.value)}
+                    placeholder={t("Enter a registered email address")} aria-invalid={Boolean(toError)} aria-describedby={toError ? "call-to-error" : undefined} />
+                </div>
+                <button className="btn btn-primary" disabled={requestingMedia || call.signalState !== "connected"}><Phone size={18} aria-hidden="true" />{t("startCall")}</button>
                 {toError && <div id="call-to-error" className="field-error" role="alert">{toError}</div>}
               </div>
-              <button type="button" className="btn btn-secondary" onClick={preview} disabled={requestingMedia}><Video size={18} />{t(call.hasLocalMedia ? "Stop preview" : "Test camera")}</button>
-              <button className="btn btn-primary" disabled={requestingMedia || call.signalState !== "connected"}><Phone size={18} />{t("startCall")}</button>
             </form>
           )}
+          <div className={`call-media${inCall || localPreview ? " call-has-feed" : ""}${expanded ? " call-expanded" : ""}`} ref={mediaPanel}>
+            <div className="call-media-toolbar">
+              {connected && <span className="pill-dark"><span className="live-dot" aria-hidden="true" /><bdi>{formatDuration(seconds, settings.uiLanguage)}</bdi></span>}
+              <button type="button" className="icon-btn call-expand" onClick={expandVideo}
+                aria-label={t(fullscreen || expanded ? "Restore video size" : "Expand video")}>
+                {fullscreen || expanded ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
+              </button>
+            </div>
+            <div className="call-viewport">
+              <div className="call-stage">
+                <video ref={call.remoteVideo} playsInline aria-label={t("Remote participant video")} hidden={!connected} />
+                {!connected && !localPreview && (
+                  <div className="call-stage-message">
+                    {inCall ? <UserRound size={42} aria-hidden="true" /> : <VideoOff size={42} aria-hidden="true" />}
+                    <strong>
+                      {inCall ? (call.callState === "calling" ? <>{t("Calling")} <bdi>{to}</bdi></> : t("Connecting media")) :
+                        t(requestingMedia ? "Starting camera..." : "Camera is off")}
+                    </strong>
+                    {!inCall && !call.hasLocalMedia && (
+                      <button type="button" className="btn btn-primary" onClick={preview} disabled={requestingMedia}>
+                        <Video size={18} aria-hidden="true" />{t("Test camera")}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className={inCall ? "call-self" : "call-local-preview"} hidden={!(inCall || localPreview)}>
+                <video ref={call.localVideo} playsInline muted aria-label={t("Your camera")} />
+                {inCall && <div>
+                  <strong>{t("Your camera")}</strong>
+                  <div className="muted">{t(call.camOn ? "Camera on" : "Camera off")}</div>
+                </div>}
+              </div>
+            </div>
+            {(call.hasLocalMedia || inCall) && <div className="call-controls">
+              <VideoCallControls micOn={call.micOn} camOn={call.camOn} onMic={call.toggleMic} onCam={call.toggleCam} onEnd={call.hangup} canEnd={inCall} />
+              {!inCall && <button type="button" className="btn btn-secondary" onClick={preview}>{t("Stop preview")}</button>}
+            </div>}
+            <CallMicrophone localVideo={call.localVideo} active={call.hasLocalMedia} micOn={call.micOn} />
+          </div>
         </div>
 
-        <div className="stack">
-          <div className="card"><SubtitlePanel captions={call.captions} connected={call.callState === "connected"} /></div>
-          {deafProfile ? (
-            <div className="card">
-              <div className="output-label">{t("pslPanel")}</div>
-              <PslAvatarViewer items={call.avatarItems} connected={call.avatarItems.length > 0} compact />
-            </div>
-          ) : null}
+        <div className="video-call-side">
+          <div className="card video-call-card call-captions-card"><SubtitlePanel captions={call.captions} connected={connected} /></div>
+          {deafProfile && (
+            <PslAvatarViewer workspace items={call.avatarItems} connected={call.avatarItems.length > 0} compact
+              idleHint="The avatar will sign supported phrases." />
+          )}
         </div>
       </div>
 

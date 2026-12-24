@@ -115,3 +115,8 @@ The full backend suite passed 42 tests against the MongoDB replica set. The fron
 
 - Gave the desktop email column more space, sized the role control to its label, and kept desktop status badges on one line. The compact account cards wrap long content and keep the role and action controls readable.
 - Checked the Accounts route in Chromium with synthetic account data at nine viewport widths from 320 to 1586 px, in English and Urdu at 100% and 125% app text size. The table and cards showed no horizontal overflow, including with a long email and a recovery-required badge. All 33 frontend tests passed.
+
+### Frontend consistency audit
+
+- Applied the approved app shell and authentication branding to the remaining routes. Updated vocabulary and sign details, feedback, account preferences, recovery and onboarding, admin records, both private review views, and access-error screens. Existing route guards, request payloads, and media pipelines remain in use.
+- Chromium covered 27 route and access scenarios across seven English and Urdu viewports, with no horizontal page overflow. A separate native 200% zoom pass checked 20 routes in both languages with larger app text. Fixture interactions covered vocabulary details, settings confirmation, profile and Google linking, password changes, feedback, onboarding, and admin confirmation. The approved screens retained their desktop and mobile appearance.

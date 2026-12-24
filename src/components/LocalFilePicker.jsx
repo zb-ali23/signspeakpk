@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Upload } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 
 export default function LocalFilePicker({ label, hint, accept, onPick, count, id: providedId }) {
@@ -10,7 +11,7 @@ export default function LocalFilePicker({ label, hint, accept, onPick, count, id
     <div className="file-picker stack">
       <span className="label" id={id + "-label"}>{label}</span>
       <label className="btn btn-secondary file-picker-button" htmlFor={id}>
-        {t("Choose local files")}
+        <Upload size={16} aria-hidden="true" />{t("Choose local files")}
         <input id={id} className="sr-only" type="file" multiple accept={accept}
           aria-labelledby={id + "-label"} aria-describedby={id + "-hint " + id + "-count"}
           onChange={event => { onPick(Array.from(event.target.files)); event.target.value = ""; }} />

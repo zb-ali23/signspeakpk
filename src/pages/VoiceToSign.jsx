@@ -1,16 +1,18 @@
 // Voice to PSL avatar (SRS FR 20 to FR 23, FR 47). One spoken utterance is transcribed, shown for
 // review and editing, then sent through the same text to sign translation as typed input.
 import { useEffect, useState } from "react";
-import { Languages, Eraser, Loader2 } from "lucide-react";
+import { Languages, Eraser, Loader2, Mic } from "lucide-react";
 import LanguageSelector from "../components/LanguageSelector.jsx";
 import VoiceControls from "../components/VoiceControls.jsx";
 import PslAvatarViewer from "../components/PslAvatarViewer.jsx";
 import { Alert } from "../components/Feedback.jsx";
+import { StateBadge } from "../components/StatusBadge.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import { useSpeechRecognition } from "../hooks/useSpeechRecognition.js";
 import { useCloudConsent } from "../hooks/useCloudConsent.jsx";
 import { isUrdu } from "../utils/text.js";
 import { SignSequence, TranslationStatus, TranslationExamples, useTextTranslation, MAX_INPUT } from "./TextToSign.jsx";
+import "../styles/voice-to-sign.css";
 
 export default function VoiceToSign() {
   const { settings, update, t } = useSettings();
@@ -21,10 +23,18 @@ export default function VoiceToSign() {
   const [micPermission, setMicPermission] = useState("unknown");
 
   useEffect(() => {
+    let permission;
+    let active = true;
     navigator.permissions?.query({ name: "microphone" }).then((p) => {
+      if (!active) return;
+      permission = p;
       setMicPermission(p.state);
       p.onchange = () => setMicPermission(p.state);
     }).catch(() => {});
+    return () => {
+      active = false;
+      if (permission) permission.onchange = null;
+    };
   }, []);
 
   const start = async () => {
@@ -42,50 +52,62 @@ export default function VoiceToSign() {
   };
 
   const clear = () => { speech.setTranscript(""); tr.reset(); };
+  const captureActive = speech.phase !== "idle";
+  const voiceStatus =
+    micPermission === "denied" || speech.error === "permissionDenied" ? ["red", "Microphone blocked"] :
+    speech.error ? ["red", "Error"] :
+    !speech.supported ? ["gray", "Unavailable"] :
+    speech.phase === "processing" ? ["blue", "Processing speech"] :
+    speech.phase === "listening" ? ["red", "Listening"] : null;
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="text-sign-page voice-sign-page">
       {consentDialog}
-      <div className="page-head">
+      <header className="text-sign-heading">
         <div>
-          <h1>{t("voiceToSign")}</h1>
-          <p>{t("Speak one short sentence. Check or edit the transcript, then translate it for the avatar.")}</p>
+          <h1>{t("Translate speech into signs")}</h1>
+          <p>{t("Speak a short sentence, then review your transcript before translating.")}</p>
         </div>
-      </div>
+      </header>
 
-      <div className="grid grid-main">
-        <div className="card stack">
-          <div className="card-head">
-            <h2>{t("microphone")}</h2>
-            <LanguageSelector value={lang} label={t("Message language")} onChange={(v) => { tr.reset(); setLang(v); update({ outputLanguage: v }); }} />
+      <div className="text-sign-panels">
+        <div className="card text-sign-message voice-sign-message">
+          <div className="text-sign-card-head">
+            <h2><Mic size={22} aria-hidden="true" />{t("Voice input")}</h2>
+            {tr.state === "idle" && voiceStatus ? (
+              <span role="status"><StateBadge tone={voiceStatus[0]}>{t(voiceStatus[1])}</StateBadge></span>
+            ) : <TranslationStatus state={tr.state} compact />}
+          </div>
+          <div className="row-between text-sign-language">
+            <span>{t("Spoken language")}</span>
+            <LanguageSelector compact value={lang} label={t("Spoken language")} onChange={(v) => { tr.reset(); setLang(v); update({ outputLanguage: v }); }} />
           </div>
           {micPermission === "denied" && <Alert type="error" title={t("Microphone blocked")}>{t("Microphone access is blocked for this site. Allow it from the browser address bar, then try again.")}</Alert>}
-          <VoiceControls supported={speech.supported} listening={speech.listening} interim={speech.interim} error={speech.error}
+          <VoiceControls supported={speech.supported} phase={speech.phase} soundActive={speech.soundActive} interim={speech.interim} error={speech.error}
             onStart={start} onStop={speech.stop} language={lang} consentDeclined={consent === false} />
 
-          <div>
-            <label className="output-label" htmlFor="vts-transcript">{t("Editable transcript")}</label>
+          <div className="voice-transcript">
+            <label className="label" htmlFor="vts-transcript">{t("Editable transcript")}</label>
             <textarea id="vts-transcript" className={`textarea${isUrdu(speech.transcript) ? " urdu" : ""}`} dir={speech.transcript ? "auto" : lang === "ur" ? "rtl" : "ltr"} rows={4} maxLength={MAX_INPUT}
               value={speech.transcript} onChange={(e) => {
                 speech.setTranscript(e.target.value);
                 if (tr.state !== "idle") tr.reset();
               }} placeholder={speech.supported ? t("Your words appear here. You can also type.") : t("Type your message here.")} />
           </div>
-          {!speech.listening && <TranslationExamples language={lang} onSelect={value => { speech.setTranscript(value); tr.reset(); }} />}
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <button className="btn btn-secondary" onClick={clear} disabled={!speech.transcript && tr.state === "idle"}><Eraser size={18} />{t("clear")}</button>
-            <button className="btn btn-primary" onClick={translate} disabled={!speech.transcript.trim() || speech.listening || tr.state === "loading"}>{tr.state === "loading" ? <Loader2 size={18} className="spin" /> : <Languages size={18} />}{t("translate")}</button>
-          </div>
-          <TranslationStatus state={tr.state} />
+          {!captureActive && <TranslationExamples workspace language={lang} onSelect={value => { speech.setTranscript(value); tr.reset(); }} />}
           {tr.state === "notConnected" && <Alert type="warning" title={t("Translation service not connected")}>{tr.message}</Alert>}
           {tr.state === "error" && <Alert type="error">{tr.message}</Alert>}
           {tr.state === "done" && <SignSequence items={tr.items} />}
+          <div className="row text-sign-submit">
+            <button type="button" className="btn btn-secondary" onClick={clear} disabled={!speech.transcript && tr.state === "idle"}><Eraser size={18} aria-hidden="true" />{t("clear")}</button>
+            <button type="button" className="btn btn-primary" onClick={translate} disabled={!speech.transcript.trim() || captureActive || tr.state === "loading"}>
+              {tr.state === "loading" ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <Languages size={18} aria-hidden="true" />}
+              {t("Translate to PSL")}
+            </button>
+          </div>
         </div>
 
-        <div className="card">
-          <div className="card-head"><h2>{t("avatar")}</h2></div>
-          <PslAvatarViewer items={tr.items} connected={tr.state === "done"} loading={tr.state === "loading"} />
-        </div>
+        <PslAvatarViewer workspace items={tr.items} connected={tr.state === "done"} loading={tr.state === "loading"} />
       </div>
     </div>
   );

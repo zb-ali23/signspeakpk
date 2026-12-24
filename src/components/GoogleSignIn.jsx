@@ -6,7 +6,7 @@ import { PasswordInput } from "./FormControls.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import googleButton from "../assets/google-signin.svg";
 
-export default function GoogleSignIn({ link = false, linked = false }) {
+export default function GoogleSignIn({ link = false, linked = false, separator = "Or use email" }) {
   const { t } = useSettings();
   const [configuration, setConfiguration] = useState(null);
   const [password, setPassword] = useState("");
@@ -61,7 +61,7 @@ export default function GoogleSignIn({ link = false, linked = false }) {
             <span className="google-signin-mark" aria-hidden="true"><img src={googleButton} alt="" /></span>
             <span>{t("googleSignIn")}</span>
           </button>
-          <div className="method-separator">{t("Or use email")}</div>
+          <div className="method-separator">{t(separator)}</div>
         </>
       ))}
     </section>

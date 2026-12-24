@@ -19,20 +19,25 @@ const ACCOUNT = [
   { to: "/app/settings", key: "settings", icon: Settings },
 ];
 
-export default function Sidebar({ onClose, onNavigate, onLogout }) {
+export default function Sidebar({ id, dashboard, onClose, onNavigate, onLogout }) {
   const { t } = useSettings();
   const { isAdmin } = useAuth();
   const link = (item) => {
     const I = item.icon;
     return (
-      <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`} onClick={onNavigate}>
+      <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
+        title={dashboard ? t(item.key) : undefined} onClick={onNavigate}>
         <I size={18} aria-hidden="true" />
         <span>{t(item.key)}</span>
       </NavLink>
     );
   };
+  const admin = isAdmin && <>
+    <div className="nav-label">{t("adminMenu")}</div>
+    {link({ to: "/app/admin/accounts", key: "accounts", icon: Users })}
+  </>;
   return (
-    <aside className="sidebar" aria-label={t("mainMenu")}>
+    <aside id={id} className="sidebar" aria-label={t("mainMenu")}>
       {onClose && <button className="icon-btn drawer-close" type="button" onClick={onClose} aria-label={t("Close menu")}>
         <X size={22} aria-hidden="true" />
       </button>}
@@ -43,19 +48,19 @@ export default function Sidebar({ onClose, onNavigate, onLogout }) {
           <div className="brand-sub">{t("PSL Translation System")}</div>
         </div>
       </div>
-      <nav aria-label={t("mainMenu")}>
-        {NAV.map(link)}
-        <div className="nav-label">{t("Account")}</div>
-        {ACCOUNT.map(link)}
-        {isAdmin && (
-          <>
-            <div className="nav-label">{t("adminMenu")}</div>
-            {link({ to: "/app/admin/accounts", key: "accounts", icon: Users })}
-          </>
-        )}
-        <button className="nav-link" type="button" onClick={onLogout}>
-          <LogOut size={18} aria-hidden="true" /><span>{t("logout")}</span>
-        </button>
+      <nav className="sidebar-nav" aria-label={t("mainMenu")}>
+        {dashboard && <div className="nav-label workspace-label">{t("Workspace")}</div>}
+        {NAV.slice(0, 5).map(link)}
+        <div className="sidebar-utilities">{NAV.slice(5).map(link)}</div>
+        {dashboard && admin}
+        <div className="sidebar-account">
+          {!dashboard && <div className="nav-label">{t("Account")}</div>}
+          {ACCOUNT.map(link)}
+          {!dashboard && admin}
+          <button className="nav-link" type="button" title={dashboard ? t("logout") : undefined} onClick={onLogout}>
+            <LogOut size={18} aria-hidden="true" /><span>{t("logout")}</span>
+          </button>
+        </div>
       </nav>
     </aside>
   );

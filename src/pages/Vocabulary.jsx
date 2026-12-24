@@ -3,15 +3,20 @@ import RecordCell from "../components/RecordCell.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Search } from "lucide-react";
 import { Alert, EmptyState, PageLoader } from "../components/Feedback.jsx";
+import Modal from "../components/Modal.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import { getVocabulary } from "../services/vocabularyService.js";
 
 export default function Vocabulary() {
-  const { t } = useSettings();
+  const { settings, t } = useSettings();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
+  const [selected, setSelected] = useState(null);
+  const formatCount = new Intl.NumberFormat(settings.uiLanguage);
+  const typeLabel = (value) => t(value === "static" ? "Static" : value === "dynamic" ? "Dynamic" : value);
+  const avatarLabel = (entry) => t(entry.hasAnimation ? "Available" : "No clip");
 
   const load = useCallback(() => {
     setError(null); setData(null);
@@ -39,32 +44,37 @@ export default function Vocabulary() {
           {error.code === "not_configured" ? t("The backend address is not configured.") : t("The vocabulary service could not be reached.")}
         </Alert>
       ) : data === null ? <PageLoader /> : (
-        <div className="card">
+        <div className="card catalogue-card">
           <div className="card-head">
-            <h2>{t("Release")} <bdi>{data.release || t("Unknown")}</bdi> <small className="muted">({data.entries?.length || 0} {t("entries")})</small></h2>
-            <div className="row">
-              <div className="input-group" style={{ position: "relative" }}>
-                <Search size={16} style={{ position: "absolute", insetInlineStart: 10, top: 12, color: "var(--muted)" }} aria-hidden="true" />
-                <input className="input" style={{ paddingInlineStart: 34, width: 220 }} placeholder={t("Search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Search vocabulary")} />
+            <div>
+              <h2 className="row"><BookOpen size={20} aria-hidden="true" />{t("Reviewed signs")}</h2>
+              <small className="muted catalogue-release">{t("Release")} <bdi>{data.release || t("Unknown")}</bdi></small>
+            </div>
+            <div className="catalogue-controls">
+              <div className="input-group catalogue-search">
+                <Search size={16} aria-hidden="true" />
+                <input type="search" className="input" placeholder={t("Search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Search vocabulary")} />
               </div>
-              <select className="select" style={{ width: 150 }} value={type} onChange={(e) => setType(e.target.value)} aria-label={t("Sign type")}>
+              <select className="select" value={type} onChange={(e) => setType(e.target.value)} aria-label={t("Sign type")}>
                 <option value="all">{t("All types")}</option><option value="static">{t("Static")}</option><option value="dynamic">{t("Dynamic")}</option>
               </select>
             </div>
           </div>
-          {!entries.length ? <EmptyState icon={BookOpen} title={t("No matching entries")} /> : (
+          <p className="muted catalogue-count" role="status"><bdi>{formatCount.format(entries.length)} / {formatCount.format(data.entries?.length || 0)}</bdi> {t("entries")}</p>
+          {!entries.length ? <EmptyState icon={BookOpen} title={t(data.entries?.length ? "No matching entries" : "No reviewed signs in this release")}
+            action={(q || type !== "all") && <button className="btn btn-secondary" onClick={() => { setQ(""); setType("all"); }}>{t("Clear filters")}</button>} /> : (
             <div className="table-wrap record-wrap table-wrap-readable" tabIndex={0} role="region" aria-label={t("vocabulary")}>
               <table className="table record-table" role="table">
                 <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{t("Sign")}</th><th role="columnheader" scope="col">{t("Type")}</th><th role="columnheader" scope="col">{t("Category")}</th><th role="columnheader" scope="col">{t("English")}</th><th role="columnheader" scope="col">{t("Urdu")}</th><th role="columnheader" scope="col">{t("Avatar")}</th></tr></thead>
                 <tbody role="rowgroup">
                   {entries.map((e) => (
                     <tr role="row" key={e.id || e.label}>
-                      <RecordCell label={t("Sign")}><strong>{e.label}</strong></RecordCell>
-                      <RecordCell label={t("Type")}>{t(e.type === "static" ? "Static" : e.type === "dynamic" ? "Dynamic" : e.type)}</RecordCell>
+                      <RecordCell label={t("Sign")}><button className="catalogue-entry" onClick={() => setSelected(e)}><bdi>{e.label}</bdi></button></RecordCell>
+                      <RecordCell label={t("Type")}>{typeLabel(e.type)}</RecordCell>
                       <RecordCell label={t("Category")}>{e.category || ""}</RecordCell>
-                      <RecordCell label={t("English")} lang="en" dir="ltr">{e.en}</RecordCell>
-                      <RecordCell label={t("Urdu")} lang="ur" dir="rtl">{e.ur}</RecordCell>
-                      <RecordCell label={t("Avatar")}>{e.hasAnimation ? <span className="badge badge-green">{t("Available")}</span> : <span className="badge badge-gray">{t("No clip")}</span>}</RecordCell>
+                      <RecordCell label={t("English")}><bdi lang="en" dir="ltr">{e.en}</bdi></RecordCell>
+                      <RecordCell label={t("Urdu")}><bdi lang="ur" dir="rtl">{e.ur}</bdi></RecordCell>
+                      <RecordCell label={t("Avatar")}><span className={`badge badge-${e.hasAnimation ? "green" : "gray"}`}>{avatarLabel(e)}</span></RecordCell>
                     </tr>
                   ))}
                 </tbody>
@@ -73,6 +83,16 @@ export default function Vocabulary() {
           )}
         </div>
       )}
+      <Modal open={Boolean(selected)} title={selected && <bdi>{selected.label}</bdi>} onClose={() => setSelected(null)}
+        actions={<button className="btn btn-secondary" onClick={() => setSelected(null)}>{t("closeRecord")}</button>}>
+        {selected && <dl className="catalogue-details">
+          <div><dt className="label">{t("English")}</dt><dd lang="en" dir="ltr">{selected.en || "–"}</dd></div>
+          <div><dt className="label">{t("Urdu")}</dt><dd lang="ur" dir="rtl">{selected.ur || "–"}</dd></div>
+          <div><dt className="label">{t("Type")}</dt><dd>{typeLabel(selected.type)}</dd></div>
+          <div><dt className="label">{t("Avatar")}</dt><dd>{avatarLabel(selected)}</dd></div>
+          {selected.category && <div><dt className="label">{t("Category")}</dt><dd dir="auto">{selected.category}</dd></div>}
+        </dl>}
+      </Modal>
     </div>
   );
 }

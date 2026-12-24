@@ -1,0 +1,200 @@
+:root {
+  --motion-fast: 140ms;
+  --motion-standard: 200ms;
+  --motion-page: 270ms;
+  --motion-overlay: 240ms;
+  --motion-stagger: 40ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-inline-end: 1;
+}
+
+:root[dir="rtl"] { --motion-inline-end: -1; }
+
+@keyframes motion-page-in {
+  from { opacity: 0.86; translate: 0 8px; }
+}
+
+@keyframes motion-rise-in {
+  from { opacity: 0; translate: 0 4px; }
+}
+
+@keyframes motion-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes motion-rise-out {
+  to { opacity: 0; translate: 0 4px; }
+}
+
+:where(#landing-main > .landing-intro, .form-content > *, .app-shell .content > *, .motion-page):not(.page-loader, dialog, .text-sign-page, .recognition-page),
+:where(.text-sign-page, .recognition-page) :is(.text-sign-heading, .text-sign-message,
+  .recognition-heading, .recognition-translation-column, .call-captions-card, .avatar-workspace > .text-sign-card-head) {
+  animation: motion-page-in var(--motion-page) var(--motion-ease);
+}
+
+.dashboard-action {
+  animation: motion-rise-in var(--motion-page) var(--motion-ease) backwards;
+  animation-delay: calc(var(--motion-stagger) * var(--card-order, 0));
+  transition: translate var(--motion-standard) var(--motion-ease),
+    box-shadow var(--motion-standard) var(--motion-ease);
+}
+
+.dashboard-action:nth-child(2) { --card-order: 1; }
+.dashboard-action:nth-child(3) { --card-order: 2; }
+.dashboard-action:nth-child(4) { --card-order: 3; }
+
+:is(.btn, .icon-btn, .google-signin, .segmented button):not(:disabled, [aria-disabled="true"]) {
+  transition: background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    scale var(--motion-fast) var(--motion-ease),
+    translate var(--motion-fast) var(--motion-ease);
+}
+
+:is(.btn, .icon-btn, .google-signin, .segmented button, .remember-row input):not(:disabled, [aria-disabled="true"]):active {
+  scale: 0.98;
+}
+
+:where(.btn, .text-sign-vocabulary) > .lucide-arrow-right {
+  transition: translate var(--motion-fast) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn:not(:disabled, [aria-disabled="true"]):hover { translate: 0 -1px; }
+  :is(.btn, .text-sign-vocabulary):not(:disabled, [aria-disabled="true"]):hover > .lucide-arrow-right {
+    translate: calc(3px * var(--motion-inline-end)) 0;
+  }
+  .dashboard-action:has(.btn-primary):hover {
+    translate: 0 -2px;
+    box-shadow: 0 5px 12px rgb(11 33 48 / 11%);
+  }
+}
+
+:is(.input, .select, .textarea):not(:disabled),
+.remember-row input:not(:disabled) {
+  transition: border-color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    scale var(--motion-fast) var(--motion-ease);
+}
+
+.switch span { transition: background-color var(--motion-fast) var(--motion-ease); }
+.switch span::after { transition: transform var(--motion-fast) var(--motion-ease); }
+
+:is(.nav-link, .user-chip, .dashboard-profile summary, .dashboard-profile-links > *, .badge, .choice) {
+  transition: background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+@media (width > 960px) {
+  /* Keep live canvases on a single resize when the available width changes. */
+  .dashboard-shell:not(:has(canvas, [data-camera="on"], .call-has-feed)) {
+    transition: grid-template-columns var(--motion-overlay) var(--motion-ease);
+  }
+
+  .dashboard-shell > .sidebar :is(.brand-name, .nav-label, .nav-link > span) { white-space: nowrap; }
+}
+
+:is(.recognition-chevron, .dashboard-profile summary > .lucide-chevron-down) {
+  transition: rotate var(--motion-standard) var(--motion-ease);
+}
+
+.dashboard-profile[open] summary > .lucide-chevron-down { rotate: 180deg; }
+.dashboard-profile[open] .dashboard-profile-links {
+  animation: motion-rise-in var(--motion-standard) var(--motion-ease);
+}
+
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+  details:not(.dashboard-profile)::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition: block-size var(--motion-standard) var(--motion-ease),
+      opacity var(--motion-standard) var(--motion-ease),
+      content-visibility var(--motion-standard) allow-discrete;
+  }
+
+  details[open]:not(.dashboard-profile)::details-content { block-size: auto; opacity: 1; }
+}
+
+@supports not ((selector(details::details-content)) and (interpolate-size: allow-keywords)) {
+  details[open]:not(.dashboard-profile) {
+    animation: motion-fade-in var(--motion-standard) var(--motion-ease);
+  }
+}
+
+.menu-drawer { --surface-offset: calc(-18px * var(--motion-inline-end)) 0; }
+.modal { --surface-offset: 0 8px; }
+
+@supports (transition-behavior: allow-discrete) and (overlay: auto) {
+  :is(.modal, .menu-drawer) {
+    opacity: 0;
+    translate: var(--surface-offset);
+    pointer-events: none;
+    transition: opacity var(--motion-overlay) var(--motion-ease),
+      translate var(--motion-overlay) var(--motion-ease),
+      display var(--motion-overlay) allow-discrete,
+      overlay var(--motion-overlay) allow-discrete;
+  }
+
+  :is(.modal, .menu-drawer)[open] { opacity: 1; translate: none; pointer-events: auto; }
+
+  :is(.modal, .menu-drawer)::backdrop {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-overlay) var(--motion-ease),
+      display var(--motion-overlay) allow-discrete,
+      overlay var(--motion-overlay) allow-discrete;
+  }
+
+  :is(.modal, .menu-drawer)[open]::backdrop { opacity: 1; pointer-events: auto; }
+
+  @starting-style {
+    :is(.modal, .menu-drawer)[open] { opacity: 0; translate: var(--surface-offset); }
+    :is(.modal, .menu-drawer)[open]::backdrop { opacity: 0; }
+  }
+}
+
+@supports not ((transition-behavior: allow-discrete) and (overlay: auto)) {
+  :is(.modal, .menu-drawer)[open] { animation: motion-rise-in var(--motion-overlay) var(--motion-ease); }
+  :is(.modal, .menu-drawer)[open]::backdrop { animation: motion-fade-in var(--motion-overlay) var(--motion-ease); }
+}
+
+:is(.alert, .field-error, .page-loader > *, .recognition-viewfinder .placeholder,
+  .recognition-viewfinder[data-camera="on"] > video, .call-stage-message,
+  .call-stage video:not([hidden]), .call-local-preview:not([hidden]) > video, .avatar-status, .avatar-stage > p[role="status"]) {
+  animation: motion-fade-in var(--motion-standard) var(--motion-ease);
+}
+
+.input-group .icon-btn > svg { animation: motion-fade-in var(--motion-fast) var(--motion-ease); }
+.toast { animation: motion-rise-in var(--motion-standard) var(--motion-ease); }
+.toast[data-dismissing] { animation: motion-rise-out var(--motion-standard) var(--motion-ease) forwards; pointer-events: none; }
+
+:root.reduced-motion *, :root.reduced-motion *::before, :root.reduced-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Press and hover transforms should also be absent when there is no tween. */
+:root.reduced-motion :is(.btn, .icon-btn, .google-signin, .segmented button, .dashboard-action, .lucide-arrow-right, .remember-row input) {
+  scale: none !important;
+  translate: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.btn, .icon-btn, .google-signin, .segmented button, .dashboard-action, .lucide-arrow-right, .remember-row input) {
+    scale: none !important;
+    translate: none !important;
+  }
+}

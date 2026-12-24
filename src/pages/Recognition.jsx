@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 // The webcam preview is real. Recognition results come only from the backend; when no model is
 // connected the screen says so and produces no labels, sentences or confidence values.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, Play, Square, CheckCheck, ShieldCheck, FlaskConical, ListOrdered } from "lucide-react";
+import { Camera, CameraOff, Play, Square, Check, ShieldCheck, FlaskConical, List, SlidersHorizontal, ChevronDown, Languages } from "lucide-react";
 import CameraPreview from "../components/CameraPreview.jsx";
 import TranslationOutput, { LatestSign } from "../components/TranslationOutput.jsx";
 import LanguageSelector from "../components/LanguageSelector.jsx";
@@ -18,6 +18,7 @@ import { RECOGNITION_STATUS as S, checkRecognitionBackend, createRecognitionSess
 import { useCloudConsent } from "../hooks/useCloudConsent.jsx";
 import { simulationAvailable, openWorkflow, updateWorkflow, finalizeWorkflow, synthesizeWorkflow } from "../services/sequenceService.js";
 import { localVoicesForLanguage, speakWithBrowser } from "../services/speechService.js";
+import "../styles/recognition.css";
 
 const TONE = { idle: "gray", connecting: "blue", notConnected: "amber", collecting: "blue", accepted: "green", uncertain: "amber", noHand: "amber", finishing: "blue", unavailable: "red" };
 const FRAME_INTERVAL_MS = 160; // about 6 frames per second; the final sampling rate is set during validation (SRS OI 02)
@@ -290,20 +291,17 @@ export default function Recognition() {
   const notConnected = status === S.NOT_CONNECTED;
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="recognition-page">
       {sentenceConsent.consentDialog}
       {speechConsent.consentDialog}
-      <div className="page-head">
-        <div>
-          <h1>{t("recognition")}</h1>
-          <p>{t("recognitionIntro")}</p>
-        </div>
+      <div className="recognition-heading">
+        <h1>{t("Sign to text")}</h1>
+        <p>{t("Keep your hands in frame and sign at a steady pace.")}</p>
       </div>
 
-      <div className="grid grid-main">
-        <div className="stack">
-          <div className="card">
-            <div className="row-between" style={{ marginBottom: 14 }}>
+      <div className="recognition-panels">
+          <div className="card recognition-card recognition-camera">
+            <div className="row-between recognition-mode">
               <div className="row">
                 <span className="label">{t("recognitionMode")}</span>
                 <Segmented value={mode} onChange={changeMode} label={t("recognitionMode")} options={[{ value: "alphabet", label: t("modeAlphabet") }, { value: "conversation", label: t("modeConversation") }]} />
@@ -315,28 +313,25 @@ export default function Recognition() {
                 <span className="pill-dark">{running ? <><span className="live-dot" /> {t("Live")}</> : t("Preview")}</span>
                 <span className="pill-dark">{mode === "alphabet" ? t("modeAlphabet") : t("modeConversation")}</span>
               </>} />
-            <LatestSign latest={latest} emptyText={notConnected ? t("modelNotConnected") : t("acceptedSigns")} />
-            {cam.state !== "on" && <p className="muted camera-instruction">{t("Turn on your camera and keep your hands in frame.")}</p>}
-            <div className="row-between camera-actions">
-              <div className="row">
+            <LatestSign latest={latest} emptyText={notConnected ? t("modelNotConnected") : null} />
+            <div className="recognition-camera-buttons">
                 {cam.state !== "on" ? (
-                  <button className="btn btn-primary" onClick={startCamera} disabled={cam.state === "starting"}><Camera size={18} />{t("startCamera")}</button>
+                  <button className="btn btn-primary" onClick={startCamera} disabled={cam.state === "starting"}><Camera size={18} aria-hidden="true" />{t("startCamera")}</button>
                 ) : (
-                  <button className="btn btn-secondary" onClick={stopCamera}><CameraOff size={18} />{t("stopCamera")}</button>
+                  <button className="btn btn-secondary" onClick={stopCamera}><CameraOff size={18} aria-hidden="true" />{t("stopCamera")}</button>
                 )}
                 {!running ? (
-                  <button className={cam.state === "on" ? "btn btn-primary" : "btn btn-secondary"} onClick={startRecognition} disabled={status === S.CONNECTING}><Play size={18} />{t("startRecognition")}</button>
+                  <button className={cam.state === "on" ? "btn btn-primary" : "btn btn-secondary"} onClick={startRecognition} disabled={status === S.CONNECTING}><Play size={18} aria-hidden="true" />{t("startRecognition")}</button>
                 ) : (
-                  <button className="btn btn-danger" onClick={stopRecognition}><Square size={16} />{t("stopRecognition")}</button>
+                  <button className="btn btn-danger" onClick={stopRecognition}><Square size={16} aria-hidden="true" />{t("stopRecognition")}</button>
                 )}
-                <button className="btn btn-navy" onClick={finishPhrase} disabled={!sequence.length || busy || !sentenceConsentService}><CheckCheck size={18} />{t("finishPhrase")}</button>
-              </div>
+                <button className="btn btn-navy" onClick={finishPhrase} disabled={!sequence.length || busy || !sentenceConsentService}><Check size={18} aria-hidden="true" />{t("finishPhrase")}</button>
             </div>
             <details className="camera-options">
-              <summary>{t("Camera options")}</summary>
+              <summary><SlidersHorizontal size={17} aria-hidden="true" />{t("Camera options")}<ChevronDown className="recognition-chevron" size={17} aria-hidden="true" /></summary>
               <label className="row" style={{ gap: 8 }}>
                 <span className="label">{t("camera")}</span>
-                <select className="select" style={{ width: 200 }} value={settings.cameraId} onChange={(e) => { update({ cameraId: e.target.value }); if (cam.state === "on") cam.start(e.target.value); }}>
+                <select className="select" value={settings.cameraId} onChange={(e) => { update({ cameraId: e.target.value }); if (cam.state === "on") cam.start(e.target.value); }}>
                   <option value="">{t("defaultCamera")}</option>
                   {cameras.map((c, i) => <option key={c.deviceId || i} value={c.deviceId}>{c.label || `${t("camera")} ${new Intl.NumberFormat(settings.uiLanguage).format(i + 1)}`}</option>)}
                 </select>
@@ -344,13 +339,15 @@ export default function Recognition() {
               <p className="muted row" style={{ gap: 8, marginTop: 8, marginBottom: 0, fontSize: "0.86rem" }}><ShieldCheck size={16} color="var(--green)" />{t("privacyNotice")}</p>
             </details>
           </div>
-        </div>
 
-        <div className="stack">
-          <div className="card">
-            <div className="card-head">
-              <h2>{t("Translation")}</h2>
-              <LanguageSelector value={lang} label={t("Output language")} onChange={(v) => update({ outputLanguage: v })} />
+        <div className="recognition-translation-column">
+          <div className="card recognition-card">
+            <div className="recognition-translation-head">
+              <h2><Languages size={21} aria-hidden="true" />{t("Translation")}</h2>
+              <div className="row-between">
+                <span>{t("Output language")}</span>
+                <LanguageSelector compact value={lang} label={t("Output language")} onChange={(v) => update({ outputLanguage: v })} />
+              </div>
             </div>
             <TranslationOutput sequence={sequence} sentence={shownSentence} outputLanguage={lang} onSpeak={speak} onCopy={copy} onClear={() => editSequence("clear")} onRemoveLast={() => editSequence("undo")} busy={busy} speechPending={speechPending} />
             {workflow && <div className="stack" style={{ marginTop: 12 }}>
@@ -386,8 +383,8 @@ export default function Recognition() {
                 <button className="btn btn-secondary btn-sm" onClick={startNewSequence} disabled={busy}>{t("newSequence")}</button>}
             </div>}
           </div>
-          <details className="card session-log">
-            <summary><ListOrdered size={18} aria-hidden="true" /> {t("sessionLog")}</summary>
+          <details className="card recognition-card session-log">
+            <summary><List size={19} aria-hidden="true" />{t("sessionLog")}<ChevronDown className="recognition-chevron" size={17} aria-hidden="true" /></summary>
             <small className="muted">{settings.saveHistory ? t("historyEnabled") : t("historyDisabled")}</small>
             {workflow && <Link className="btn btn-ghost btn-sm" to={`/app/feedback?session=${workflow.id}`}>{t("feedback")}</Link>}
             {log.length ? (

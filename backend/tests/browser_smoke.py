@@ -159,7 +159,7 @@ def run():
 
         page.goto(origin + "/app/voice-to-sign")
         page.locator("#vts-transcript").fill("Editable fixture")
-        page.get_by_role("button", name="Translate", exact=True).click()
+        page.get_by_role("button", name="Translate to PSL", exact=True).click()
         expect(page.get_by_text("Unsupported: 2", exact=True)).to_be_visible()
         page.goto(origin + "/app/settings")
         page.get_by_role("button", name="اردو", exact=True).first.click()
@@ -325,7 +325,7 @@ def run_ui():
         page.get_by_role("button", name="Water", exact=True).click()
         expect(text).to_have_value("Water")
         text.fill("Fixture text")
-        translate = page.get_by_role("button", name="Translate", exact=True)
+        translate = page.get_by_role("button", name="Translate to PSL", exact=True)
         page.route("**/api/translate/text-to-sign", lambda route: pending.append(route))
         translate.click()
         expect(page.get_by_role("status").filter(has_text="Translating")).to_be_visible()
@@ -343,14 +343,14 @@ def run_ui():
         expect(page.get_by_role("status").filter(has_text="Ready")).to_be_visible()
         expect(page.get_by_text("Unsupported: 1", exact=True)).to_have_count(0)
         translation_error = True
-        page.get_by_role("button", name="Translate", exact=True).click()
+        translate.click()
         expect(page.get_by_role("alert")).to_contain_text("Database operation unavailable")
         expect(text).to_have_value("Edited fixture")
         translation_error = False
 
         page.goto(origin + "/app/voice-to-sign")
         page.locator("#vts-transcript").fill("Typed transcript")
-        page.get_by_role("button", name="Translate", exact=True).click()
+        page.get_by_role("button", name="Translate to PSL", exact=True).click()
         expect(page.get_by_role("status").filter(has_text="Translated")).to_be_visible()
         page.goto(origin + "/app/admin/accounts")
         users = page.get_by_role("region", name="Users")

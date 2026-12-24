@@ -3,7 +3,7 @@
 // files. Without it the screen shows the typed words only and says that translation is not connected.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Languages, Eraser, Loader2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookOpen, Languages, Eraser, Loader2, LockKeyhole, SquarePen } from "lucide-react";
 import LanguageSelector from "../components/LanguageSelector.jsx";
 import PslAvatarViewer from "../components/PslAvatarViewer.jsx";
 import { Alert } from "../components/Feedback.jsx";
@@ -12,6 +12,7 @@ import { useSettings } from "../contexts/SettingsContext.jsx";
 import { getVocabulary } from "../services/vocabularyService.js";
 import { translateTextToSign } from "../services/translationService.js";
 import { coverageSummary, isUrdu } from "../utils/text.js";
+import "../styles/text-to-sign.css";
 
 export const MAX_INPUT = 500;
 
@@ -23,18 +24,18 @@ const TRANSLATION_STATUS = {
   error: ["red", "Error"],
 };
 
-export function TranslationStatus({ state }) {
+export function TranslationStatus({ state, compact = false }) {
   const { t } = useSettings();
   const [tone, label] = TRANSLATION_STATUS[state];
   return (
     <div className="row-between" role="status">
-      <span className="label">{t("status")}</span>
-      <StateBadge tone={tone}>{t(label)}</StateBadge>
+      {!compact && <span className="label">{t("status")}</span>}
+      <StateBadge tone={compact && state === "idle" ? "green" : tone}>{t(label)}</StateBadge>
     </div>
   );
 }
 
-export function TranslationExamples({ language, onSelect }) {
+export function TranslationExamples({ language, onSelect, workspace = false }) {
   const { t } = useSettings();
   const [entries, setEntries] = useState([]);
   useEffect(() => {
@@ -54,7 +55,11 @@ export function TranslationExamples({ language, onSelect }) {
           <bdi lang={language}>{example}</bdi>
         </button>
       ))}
-      <Link to="/app/vocabulary">{t("Browse reviewed signs")}</Link>
+      <Link className={workspace ? "text-sign-vocabulary" : undefined} to="/app/vocabulary">
+        {workspace && <BookOpen size={18} aria-hidden="true" />}
+        {t("Browse reviewed signs")}
+        {workspace && <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />}
+      </Link>
     </div>
   );
 }
@@ -140,38 +145,39 @@ export default function TextToSign() {
   const changeLang = (v) => { tr.reset(); setLang(v); update({ outputLanguage: v }); };
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="page-head">
+    <div className="text-sign-page">
+      <header className="text-sign-heading">
         <div>
-          <h1>{t("textToSign")}</h1>
-          {import.meta.env.DEV && <Link to="/app/m6-review">{t("Private M6 prototype")}</Link>}
-          <p>{t("Type in Urdu or English to see which words can be signed by the avatar.")}</p>
+          <h1>{t("Translate text into signs")}</h1>
+          <p>{t("Type in English or Urdu to see supported signs performed by the avatar.")}</p>
         </div>
-      </div>
+        {import.meta.env.DEV && (
+          <Link className="text-sign-private" to="/app/m6-review">
+            <LockKeyhole size={17} aria-hidden="true" />{t("Private M6 prototype")}<ArrowUpRight size={16} className="flip-rtl" aria-hidden="true" />
+          </Link>
+        )}
+      </header>
 
-      <div className="grid grid-main">
-        <form className="card stack" onSubmit={submit}>
-          <div className="card-head">
-            <h2>{t("Message")}</h2>
-            <LanguageSelector value={lang} onChange={changeLang} label={t("Message language")} />
+      <div className="text-sign-panels">
+        <form className="card text-sign-message" onSubmit={submit}>
+          <div className="text-sign-card-head">
+            <h2><SquarePen size={22} aria-hidden="true" />{t("Message")}</h2>
+            <TranslationStatus state={tr.state} compact />
           </div>
-          <label className="label" htmlFor="tts-input">{t("enterText")}</label>
-          <textarea id="tts-input" className={`textarea${isUrdu(text) ? " urdu" : ""}`} dir={text ? "auto" : lang === "ur" ? "rtl" : "ltr"} rows={4} maxLength={MAX_INPUT}
-            aria-describedby="tts-count" value={text} onChange={(e) => {
-              setText(e.target.value);
-              if (tr.state !== "idle") tr.reset();
-            }} />
-          <TranslationExamples language={lang} onSelect={value => { setText(value); tr.reset(); }} />
-          <div className="row-between">
-            <small className="muted" id="tts-count"><bdi>{text.length} / {MAX_INPUT}</bdi> {t("characters")}</small>
-            <div className="row">
-              <button type="button" className="btn btn-secondary" onClick={clear} disabled={!text && tr.state === "idle"}><Eraser size={18} />{t("clear")}</button>
-              <button className="btn btn-primary" disabled={!text.trim() || tr.state === "loading"}>{tr.state === "loading" ? <Loader2 size={18} className="spin" /> : <Languages size={18} />}{t("translate")}</button>
-            </div>
+          <div className="row-between text-sign-language">
+            <span>{t("Message language")}</span>
+            <LanguageSelector compact value={lang} onChange={changeLang} label={t("Message language")} />
           </div>
-
-          <TranslationStatus state={tr.state} />
-
+          <label className="sr-only" htmlFor="tts-input">{t("enterText")}</label>
+          <div className="text-sign-input">
+            <textarea id="tts-input" className={`textarea${isUrdu(text) ? " urdu" : ""}`} dir={text ? "auto" : lang === "ur" ? "rtl" : "ltr"} rows={4} maxLength={MAX_INPUT}
+              aria-describedby="tts-count" value={text} onChange={(e) => {
+                setText(e.target.value);
+                if (tr.state !== "idle") tr.reset();
+              }} />
+            <small className="muted" id="tts-count"><bdi>{text.length} / {MAX_INPUT}</bdi> <span className="sr-only">{t("characters")}</span></small>
+          </div>
+          <TranslationExamples workspace language={lang} onSelect={value => { setText(value); tr.reset(); }} />
           {tr.state === "notConnected" && (
             <Alert type="warning" title={t("Translation service not connected")}>
               {tr.message}
@@ -180,13 +186,16 @@ export default function TextToSign() {
           {tr.state === "error" && <Alert type="error">{tr.message}</Alert>}
 
           {tr.state === "done" && <SignSequence items={tr.items} />}
-
+          <div className="row text-sign-submit">
+            <button type="button" className="btn btn-secondary" onClick={clear} disabled={!text && tr.state === "idle"}><Eraser size={18} aria-hidden="true" />{t("clear")}</button>
+            <button className="btn btn-primary" disabled={!text.trim() || tr.state === "loading"}>
+              {tr.state === "loading" ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <Languages size={18} aria-hidden="true" />}
+              {t("Translate to PSL")}
+            </button>
+          </div>
         </form>
 
-        <div className="card">
-          <div className="card-head"><h2>{t("avatar")}</h2></div>
-          <PslAvatarViewer items={tr.items} connected={tr.state === "done"} loading={tr.state === "loading"} />
-        </div>
+        <PslAvatarViewer workspace items={tr.items} connected={tr.state === "done"} loading={tr.state === "loading"} />
       </div>
     </div>
   );

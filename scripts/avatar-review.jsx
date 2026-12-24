@@ -8,6 +8,8 @@ import LanguageSelector from "../src/components/LanguageSelector.jsx";
 import { PageLoader } from "../src/components/Feedback.jsx";
 import { readReviewJson, checkDraftFiles } from "../src/avatar/reviewFiles.js";
 import "../src/styles/global.css";
+import "../src/styles/workspace.css";
+import "../src/styles/motion.css";
 import PslAvatarStage from "../src/components/PslAvatarStage.jsx";
 import { ENTRY_BLEND_SECONDS } from "../src/avatar/keyframes.js";
 
@@ -28,7 +30,7 @@ function PrivateReview() {
   useEffect(() => { document.title = t("M6 avatar review"); }, [t]);
   if (loading) return <PageLoader />;
   if (!user?.profile || user.mustChangePassword) return (
-    <main className="content review-main">
+    <main className="content review-main workspace-content">
       <section className="card stack">
         <h1>{t("M6 avatar review")}</h1>
         <p>{t("Sign in to open the private review tool.")}</p>
@@ -187,10 +189,13 @@ function Review() {
   }
 
   const missingFiles = step ? [!clipUrl && step.clip, !reference && step.reference].filter(Boolean) : [];
-  return <main className="content review-main stack">
+  return <main className="content review-main workspace-content stack">
     <header className="page-head">
       <div><h1>{t("M6 avatar review")}</h1><p>{t("Private drafts. Fluent signer review pending.")}</p></div>
-      <LanguageSelector value={settings.uiLanguage} label={t("interfaceLanguage")} onChange={language => update({ uiLanguage: language })} />
+      <div className="row">
+        <LanguageSelector compact value={settings.uiLanguage} label={t("interfaceLanguage")} onChange={language => update({ uiLanguage: language })} />
+        <a className="btn btn-secondary" href="/app/m6-review">{t("Private M6 prototype")}</a>
+      </div>
     </header>
     <div className="card review-file-grid">
       <LocalFilePicker label={t("Reference videos")} hint={t("Select local MP4 files for comparison.")} accept="video/mp4"

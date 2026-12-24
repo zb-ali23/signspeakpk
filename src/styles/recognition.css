@@ -1,0 +1,268 @@
+.dashboard-shell .recognition-content {
+  padding: clamp(20px, 2vw, 28px);
+}
+
+.recognition-page {
+  --recognition-gap: clamp(16px, 1.5vw, 22px);
+  --recognition-border: var(--dashboard-border, var(--line));
+  --recognition-ink: var(--dashboard-navy, var(--navy));
+  display: grid;
+  gap: 16px;
+  container: recognition / inline-size;
+  font-size: 0.9375rem;
+}
+
+.recognition-heading h1 {
+  margin: 0 0 3px;
+  color: var(--recognition-ink);
+  font-size: clamp(1.625rem, 2.8cqi, 1.875rem);
+}
+
+.recognition-heading p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.recognition-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  align-items: start;
+  gap: var(--recognition-gap);
+}
+
+.recognition-translation-column {
+  display: grid;
+  gap: var(--recognition-gap);
+  min-inline-size: 0;
+}
+
+.recognition-page .recognition-card {
+  min-inline-size: 0;
+  padding: clamp(18px, 1.5vw, 22px);
+  border-color: var(--recognition-border);
+  border-radius: 16px;
+  box-shadow: 0 2px 7px rgb(11 33 48 / 6%);
+}
+
+.recognition-camera {
+  display: grid;
+  gap: 12px;
+  container: recognition-camera / inline-size;
+}
+
+.recognition-mode .label {
+  color: var(--recognition-ink);
+  font-size: 0.9375rem;
+}
+
+.recognition-page .segmented {
+  border-color: var(--line-2);
+  border-radius: 9px;
+}
+
+.recognition-page .segmented button {
+  min-block-size: 40px;
+  padding-inline: clamp(8px, 1vw, 14px);
+  font-size: 0.875rem;
+}
+
+.recognition-page .segmented button[aria-pressed="true"] {
+  background: var(--blue);
+  color: white;
+}
+
+.recognition-page .recognition-viewfinder {
+  inline-size: 100%;
+  max-block-size: clamp(215px, 35svh, 360px);
+  border-radius: 12px;
+  background: #0f172a;
+}
+
+.recognition-viewfinder video {
+  position: absolute;
+  inset: 0;
+}
+
+.recognition-frame-corners {
+  position: absolute;
+  inset: clamp(12px, 3.5cqi, 24px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  color: #a6ded4;
+  direction: ltr;
+  pointer-events: none;
+}
+
+.recognition-frame-corners i {
+  inline-size: clamp(18px, 5cqi, 28px);
+  block-size: clamp(18px, 5cqi, 28px);
+  border: 2px solid currentColor;
+}
+
+.recognition-frame-corners i:nth-child(1) { border-width: 2px 0 0 2px; border-radius: 6px 0 0; }
+.recognition-frame-corners i:nth-child(2) { justify-self: end; border-width: 2px 2px 0 0; border-radius: 0 6px 0 0; }
+.recognition-frame-corners i:nth-child(3) { align-self: end; border-width: 0 0 2px 2px; border-radius: 0 0 0 6px; }
+.recognition-frame-corners i:nth-child(4) { align-self: end; justify-self: end; border-width: 0 2px 2px 0; border-radius: 0 0 6px; }
+
+.recognition-viewfinder .placeholder {
+  max-inline-size: min(32rem, 90%);
+  padding: 14px;
+}
+
+.recognition-viewfinder .placeholder > svg { display: block; margin-inline: auto; }
+
+.recognition-preview-message {
+  display: grid;
+  gap: 3px;
+  margin-block-start: 8px;
+  color: #dce6ee;
+  line-height: 1.45;
+}
+
+.recognition-preview-message strong {
+  color: white;
+  font-size: 1.125rem;
+}
+
+.recognition-latest {
+  padding: 8px 12px;
+  border: 1px solid var(--recognition-border);
+  border-radius: 10px;
+  background: #f7f9fb;
+}
+
+.recognition-latest-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 10px;
+  min-block-size: 24px;
+  font-size: 0.875rem;
+}
+
+.recognition-latest-top > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recognition-latest-top svg,
+.recognition-translation-head svg { color: var(--blue); }
+.recognition-latest-top .big-sign { font-size: 1rem; }
+.recognition-latest-details { margin-block-start: 6px; }
+
+.recognition-camera-buttons,
+.recognition-output-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.recognition-camera-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.recognition-page :is(.recognition-camera-buttons, .recognition-output-actions) .btn {
+  min-block-size: 42px;
+  padding: 5px 8px;
+  line-height: 1.35;
+}
+
+.recognition-page :is(.camera-options, .session-log) summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--recognition-ink);
+  list-style: none;
+}
+
+.recognition-page summary::-webkit-details-marker { display: none; }
+.recognition-page .recognition-chevron { margin-inline-start: auto; }
+.recognition-page details[open] > summary .recognition-chevron { rotate: 180deg; }
+
+.recognition-page .camera-options {
+  margin: 4px 0 0;
+  padding-block-start: 3px;
+  border-block-start: 1px solid var(--recognition-border);
+}
+
+.recognition-page .camera-options summary { margin-block-end: -6px; }
+.recognition-page .camera-options[open] summary { margin-block-end: 6px; }
+.recognition-page .camera-options .select { inline-size: min(100%, 15rem); }
+
+.recognition-page .session-log { padding-block: 6px; }
+.recognition-page .session-log[open] { padding-block-end: 16px; }
+.recognition-page .session-log summary { font-size: 1.125rem; }
+.recognition-page .session-log summary svg { margin-inline-end: 0; }
+
+.recognition-translation-head {
+  display: grid;
+  gap: 10px;
+  padding-block-end: 12px;
+  margin-block-end: 14px;
+  border-block-end: 1px solid var(--recognition-border);
+}
+
+.recognition-translation-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--recognition-ink);
+  font-size: 1.1875rem;
+}
+
+.recognition-output { display: grid; gap: 12px; }
+.recognition-page audio { inline-size: min(100%, 23rem); }
+
+.recognition-output h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--recognition-ink);
+  font-size: 1rem;
+}
+
+.recognition-signs,
+.recognition-sentence {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-block-size: 54px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--recognition-border);
+  border-radius: 10px;
+}
+
+.recognition-signs { background: #edf2f6; }
+.recognition-empty { justify-content: center; color: var(--muted); text-align: center; }
+.recognition-sentence { background: #e2f7f0; color: var(--recognition-ink); }
+.recognition-sentence > div { inline-size: 100%; }
+.recognition-edit-actions { margin-block-start: 4px; }
+
+.recognition-page .recognition-edit-actions .btn:disabled {
+  border-color: transparent;
+  background: transparent;
+}
+
+@container recognition-camera (width < 400px) {
+  .recognition-mode { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .recognition-mode > .row { display: contents; }
+  .recognition-mode .segmented { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  .recognition-mode > [role="status"] { grid-row: 1; grid-column: 2; }
+  .recognition-camera-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recognition-camera-buttons > :last-child { grid-column: 1 / -1; }
+}
+
+@container recognition (width < 760px) {
+  .recognition-panels { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (width <= 640px) {
+  .dashboard-shell .recognition-content { padding: 16px; }
+  .recognition-page .recognition-card { padding-inline: 14px; }
+  .recognition-page .recognition-viewfinder { max-block-size: none; }
+}

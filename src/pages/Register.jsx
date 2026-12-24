@@ -1,8 +1,8 @@
 import CommunicationProfile from "../components/CommunicationProfile.jsx";
 import GoogleSignIn from "../components/GoogleSignIn.jsx";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { UserPlus } from "lucide-react";
+import { ArrowRight, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { TextInput, PasswordInput } from "../components/FormControls.jsx";
 import { Alert, Spinner } from "../components/Feedback.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
@@ -14,6 +14,7 @@ export default function Register() {
   const { t } = useSettings();
   const { notify } = useToast();
   const nav = useNavigate();
+  const passwordHintId = useId();
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "", profile: "" });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
@@ -49,25 +50,34 @@ export default function Register() {
   };
 
   return (
-    <form className="auth-form stack" onSubmit={submit} noValidate>
-      <h1>{t("register")}</h1>
-      <p className="muted">{t("Create your account to start communicating.")}</p>
+    <form className="auth-form register-form stack" onSubmit={submit} noValidate>
+      <header>
+        <h1>{t("register")}</h1>
+        <p className="subtitle">{t("Get started with SignSpeakPK.")}</p>
+      </header>
       {formError && <Alert type="error">{formError}</Alert>}
-      <GoogleSignIn />
+      <GoogleSignIn separator="or sign up with email" />
       <div className="auth-fields">
-        <TextInput label={t("fullName")} autoComplete="name" value={form.name} onChange={set("name")} error={errors.name && t(errors.name)} />
-        <TextInput label={t("email")} type="email" autoComplete="email" value={form.email} onChange={set("email")} error={errors.email && t(errors.email)} className="input ltr" />
-        <PasswordInput label={t("password")} autoComplete="new-password" value={form.password} onChange={set("password")} error={errors.password && t(errors.password)} hint={t("Use at least 8 characters with letters and a number.")} />
-        {form.password && (
-          <div style={{ marginTop: -6, marginBottom: 14 }} aria-live="polite">
-            <div className="meter"><span style={{ width: `${(strength / 4) * 100}%`, background: strength < 2 ? "var(--red)" : strength < 3 ? "var(--amber)" : "var(--green)" }} /></div>
-            <small>{t("Password strength")}: {t(["Very weak", "Weak", "Fair", "Good", "Strong"][strength])}</small>
+        <TextInput label={t("fullName")} autoComplete="name" leadingIcon={UserRound} placeholder={t("Enter your full name")} value={form.name} onChange={set("name")} error={errors.name && t(errors.name)} />
+        <TextInput label={t("email")} type="email" autoComplete="email" leadingIcon={Mail} placeholder="you@example.com" value={form.email} onChange={set("email")} error={errors.email && t(errors.email)} className="input ltr" />
+        <div className="register-passwords">
+          <div className="register-password-fields">
+            <PasswordInput label={t("password")} autoComplete="new-password" leadingIcon={LockKeyhole} placeholder={t("Create password")}
+              value={form.password} onChange={set("password")} error={errors.password && t(errors.password)} hintId={passwordHintId} />
+            <PasswordInput label={t("confirmPassword")} autoComplete="new-password" leadingIcon={LockKeyhole} placeholder={t("Repeat password")}
+              value={form.confirm} onChange={set("confirm")} error={errors.confirm && t(errors.confirm)} />
           </div>
-        )}
-        <PasswordInput label={t("confirmPassword")} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} error={errors.confirm && t(errors.confirm)} />
-        <CommunicationProfile value={form.profile} onChange={(profile) => setForm((current) => ({ ...current, profile }))} error={errors.profile} />
+          <p className="field-hint" id={passwordHintId}>{t("Use at least 8 characters with letters and a number.")}</p>
+          {form.password && (
+            <div className="register-strength" aria-live="polite">
+              <div className="meter"><span style={{ width: `${(strength / 4) * 100}%`, background: strength < 2 ? "var(--red)" : strength < 3 ? "var(--amber)" : "var(--green)" }} /></div>
+              <small>{t("Password strength")}: {t(["Very weak", "Weak", "Fair", "Good", "Strong"][strength])}</small>
+            </div>
+          )}
+        </div>
       </div>
-      <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? <Spinner /> : <UserPlus size={18} />}{t("register")}</button>
+      <CommunicationProfile value={form.profile} onChange={(profile) => setForm((current) => ({ ...current, profile }))} error={errors.profile} compact />
+      <button className="btn btn-primary btn-block btn-lg" disabled={busy} aria-busy={busy}>{t("register")}{busy ? <Spinner /> : <ArrowRight size={18} className="flip-rtl" aria-hidden="true" />}</button>
       <p className="muted auth-switch">{t("haveAccount")} <Link to="/login">{t("signIn")}</Link></p>
     </form>
   );

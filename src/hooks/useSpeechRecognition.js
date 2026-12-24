@@ -4,25 +4,46 @@ import { LANG_CODES, speechRecognitionSupported } from "../services/speechServic
 
 export function useSpeechRecognition() {
   const recRef = useRef(null);
-  const [listening, setListening] = useState(false);
+  const [phase, setPhase] = useState("idle");
+  const [soundActive, setSoundActive] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [interim, setInterim] = useState("");
   const [error, setError] = useState(null);
   const supported = speechRecognitionSupported();
 
-  const stop = useCallback(() => { try { recRef.current?.stop(); } catch { /* ignore */ } }, []);
+  const stop = useCallback(() => {
+    const rec = recRef.current;
+    if (!rec) return;
+    try {
+      rec.stop();
+      if (recRef.current === rec) {
+        setPhase("processing");
+        setSoundActive(false);
+      }
+    } catch { /* ignore */ }
+  }, []);
 
   const start = useCallback((lang = "en") => {
+    if (recRef.current) return;
     if (!supported) { setError("notSupported"); return; }
     setError(null);
     setInterim("");
+    setSoundActive(false);
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const rec = new Rec();
     rec.lang = LANG_CODES[lang] || "en-US";
     rec.interimResults = true;
     rec.continuous = false; // one completed utterance
     rec.maxAlternatives = 1;
+    rec.onsoundstart = () => { if (recRef.current === rec) setSoundActive(true); };
+    rec.onsoundend = () => { if (recRef.current === rec) setSoundActive(false); };
+    rec.onaudioend = () => {
+      if (recRef.current !== rec) return;
+      setSoundActive(false);
+      setPhase("processing");
+    };
     rec.onresult = (e) => {
+      if (recRef.current !== rec) return;
       let final = "", inter = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
@@ -32,17 +53,35 @@ export function useSpeechRecognition() {
       setInterim(inter);
     };
     rec.onerror = (e) => {
+      if (recRef.current !== rec) return;
       const map = { "not-allowed": "permissionDenied", "service-not-allowed": "permissionDenied", "no-speech": "noSpeech", "audio-capture": "deviceNotFound", "network": "network", "language-not-supported": "languageNotSupported" };
       setError(map[e.error] || "unknown");
+      setSoundActive(false);
     };
-    rec.onend = () => { setListening(false); setInterim(""); };
+    rec.onend = () => {
+      if (recRef.current !== rec) return;
+      recRef.current = null;
+      setPhase("idle");
+      setSoundActive(false);
+      setInterim("");
+    };
     recRef.current = rec;
-    try { rec.start(); setListening(true); } catch { setError("unknown"); }
+    try {
+      rec.start();
+      if (recRef.current === rec) setPhase("listening");
+    } catch {
+      recRef.current = null;
+      setError("unknown");
+    }
   }, [supported]);
 
-  useEffect(() => () => { try { recRef.current?.abort(); } catch { /* ignore */ } }, []);
+  useEffect(() => () => {
+    const rec = recRef.current;
+    recRef.current = null;
+    try { rec?.abort(); } catch { /* ignore */ }
+  }, []);
 
-  return { supported, listening, transcript, setTranscript, interim, error, start, stop };
+  return { supported, phase, soundActive, transcript, setTranscript, interim, error, start, stop };
 }
 
 export const SPEECH_ERROR_TEXT = {

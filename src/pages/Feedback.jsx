@@ -1,6 +1,6 @@
 // User feedback (SRS FR 38).
 import { useState } from "react";
-import { Send, Loader2 } from "lucide-react";
+import { Send, Loader2, MessageSquare } from "lucide-react";
 import { FormField } from "../components/FormControls.jsx";
 import { Alert } from "../components/Feedback.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
@@ -59,7 +59,8 @@ export default function Feedback() {
       {DEV_MOCKS && <Alert type="warning" title={t("Development storage")}>{t("In development mock mode, feedback is saved in this browser only.")}</Alert>}
       {sent && <Alert type="success" title={t("Feedback submitted")}>{t("Thank you. You can send another message below.")}</Alert>}
       {failure && <Alert type="error">{failure}</Alert>}
-      <form className="card stack" onSubmit={submit} noValidate>
+      <form className="card stack feedback-form" onSubmit={submit} noValidate>
+        <div className="card-head"><h2 className="row"><MessageSquare size={20} aria-hidden="true" />{t("Send feedback")}</h2></div>
         <FormField label={t("Category")} id="fb-cat">
           <select id="fb-cat" className="select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
             {CATEGORIES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}

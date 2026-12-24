@@ -1,7 +1,7 @@
 import GoogleSignIn from "../components/GoogleSignIn.jsx";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { LogIn } from "lucide-react";
+import { ArrowRight, LockKeyhole, Mail } from "lucide-react";
 import { TextInput, PasswordInput } from "../components/FormControls.jsx";
 import { Alert, Spinner } from "../components/Feedback.jsx";
 import { useAuth } from "../contexts/AuthContext.jsx";
@@ -54,11 +54,11 @@ export default function Login() {
       </header>
       {sessionNotice === "idle" && <Alert type="info" className="mb">{t("sessionIdle")}</Alert>}
       {formError && <Alert type="error">{formError}</Alert>}
-      <GoogleSignIn />
+      <GoogleSignIn separator="or sign in with email" />
       <div className="auth-fields">
-        <TextInput label={t("email")} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email && t(errors.email)} className="input ltr" placeholder="you@example.com" required />
+        <TextInput label={t("email")} type="email" autoComplete="email" leadingIcon={Mail} value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email && t(errors.email)} className="input ltr" placeholder="you@example.com" required />
         <PasswordInput
-          label={t("password")} autoComplete="current-password" value={password} placeholder={t("authPasswordPlaceholder")}
+          label={t("password")} autoComplete="current-password" leadingIcon={LockKeyhole} value={password} placeholder={t("authPasswordPlaceholder")}
           onChange={(e) => setPassword(e.target.value)} error={errors.password && t(errors.password)}
           labelAction={<Link to="/forgot-password">{t("forgotPassword")}</Link>} required
         />
@@ -67,7 +67,7 @@ export default function Login() {
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
         <span>{t("keepSignedIn")}</span>
       </label>
-      <button className="btn btn-primary btn-block btn-lg" disabled={busy} aria-busy={busy}>{busy ? <Spinner /> : <LogIn size={18} className="flip-rtl" />}{t("signIn")}</button>
+      <button className="btn btn-primary btn-block btn-lg" disabled={busy} aria-busy={busy}>{t("signIn")}{busy ? <Spinner /> : <ArrowRight size={18} className="flip-rtl" aria-hidden="true" />}</button>
       <p className="muted auth-switch">{t("noAccount")} <Link to="/register">{t("register")}</Link></p>
       {authService.devAdmin && (
         <Alert type="warning" title="Development account (DEV MOCK only)">

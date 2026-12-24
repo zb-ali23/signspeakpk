@@ -149,7 +149,7 @@ export default function Accounts() {
         <Overview data={overview} />
         <section className="card stack">
           <div className="card-head"><h2 className="row"><Users size={20} />{t("Users")}</h2></div>
-          <form className="row filter-bar" onSubmit={event => { event.preventDefault(); changeFilter("q", who.trim()); }}>
+          <form className="row filter-bar admin-filters" onSubmit={event => { event.preventDefault(); changeFilter("q", who.trim()); }}>
             <label className="filter-query">{t("Search users")} <input className="input" value={who} maxLength={100} onChange={e => setWho(e.target.value)} /></label>
             <button className="btn btn-secondary">{t("Search")}</button>
             <label>{t("Role")} <select className="select" value={filters.role ?? ""} onChange={e => changeFilter("role", e.target.value)}>
@@ -161,17 +161,19 @@ export default function Accounts() {
           </form>
           {!users.items.length ? <EmptyState icon={Users} title={t("No users found")} /> : <div className="table-wrap record-wrap admin-users" tabIndex={0} role="region" aria-label={t("Users")}>
             <table className="table record-table" role="table">
-              <thead role="rowgroup"><tr role="row">{["Name", "Email", "Role", "Status", "Registered", "Last login", "Actions"].map(label =>
+              <thead role="rowgroup"><tr role="row">{["Account", "Role", "Status", "Registered", "Last login", "Actions"].map(label =>
                 <th role="columnheader" key={label} scope="col">{t(label)}</th>)}</tr></thead>
               <tbody role="rowgroup">{users.items.map(user => <tr role="row" key={user.id}>
-                <RecordCell label={t("Name")}><strong><bdi>{user.name}</bdi></strong>{user.id === me.id && <small className="record-self muted">{t("You")}</small>}</RecordCell>
-                <RecordCell label={t("Email")} className="record-wide admin-user-email"><bdi>{user.email}</bdi></RecordCell>
+                <RecordCell label={t("Account")} className="record-wide admin-user-account">
+                  <strong><bdi>{user.name}</bdi></strong>{user.id === me.id && <small className="muted"> · {t("You")}</small>}
+                  <small className="muted admin-email"><bdi>{user.email}</bdi></small>
+                </RecordCell>
                 <RecordCell label={t("Role")} className="record-wide"><select className="select" aria-label={`${t("Role")}: ${user.email}`} value={user.role} disabled={!available}
                   onChange={e => open("role", user, e.target.value)}>
                   <option value="user">{t("User")}</option><option value="admin">{t("Administrator")}</option>
                 </select></RecordCell>
                 <RecordCell label={t("Status")}><span className={"badge badge-" + (user.suspended ? "red" : user.mustChangePassword ? "amber" : "green")}>{t(user.suspended ? "Suspended" : user.mustChangePassword ? "Recovery required" : "Active")}</span></RecordCell>
-                <RecordCell label={t("Registered")}>{date(user.createdAt)}</RecordCell><RecordCell label={t("Last login")}>{date(user.lastLoginAt)}</RecordCell>
+                <RecordCell label={t("Registered")} className="admin-user-date">{date(user.createdAt)}</RecordCell><RecordCell label={t("Last login")} className="admin-user-date">{date(user.lastLoginAt)}</RecordCell>
                 <RecordCell label={t("Actions")} className="record-wide"><div className="row admin-user-actions">
                   <button className="btn btn-secondary btn-sm" disabled={!available}
                     onClick={() => open(user.suspended ? "reactivate" : "suspend", user)}>{t(user.suspended ? "Reactivate" : "Suspend")}</button>
@@ -186,11 +188,11 @@ export default function Accounts() {
         </section>
         <section className="card stack">
           <div className="card-head"><h2 className="row"><ScrollText size={20} />{t("Audit log")}</h2></div>
-          <form className="row filter-bar" onSubmit={event => { event.preventDefault(); setAuditFilters({ q: auditQuery.trim(), offset: 0 }); }}>
+          <form className="row filter-bar admin-filters" onSubmit={event => { event.preventDefault(); setAuditFilters({ q: auditQuery.trim(), offset: 0 }); }}>
             <label className="filter-query">{t("Search audit log")} <input className="input" maxLength={100} value={auditQuery} onChange={e => setAuditQuery(e.target.value)} /></label>
             <button className="btn btn-secondary">{t("Search audit")}</button>
           </form>
-          {!audit.items.length ? <p>{t("No administrative actions recorded yet.")}</p> : <div className="table-wrap record-wrap admin-audit" tabIndex={0} role="region" aria-label={t("Audit log")}>
+          {!audit.items.length ? <EmptyState icon={ScrollText} title={t("No administrative actions recorded yet.")} /> : <div className="table-wrap record-wrap admin-audit" tabIndex={0} role="region" aria-label={t("Audit log")}>
             <table className="table record-table" role="table">
               <thead role="rowgroup"><tr role="row">{["Time", "Administrator", "Action", "Target", "Result"].map(label =>
                 <th role="columnheader" key={label} scope="col">{t(label)}</th>)}</tr></thead>
@@ -206,7 +208,7 @@ export default function Accounts() {
       </>}
     <Modal open={Boolean(pending)} title={pending ? t(ACTIONS[pending.action][0]) : ""} onClose={close}>
       {pending && <form className="stack" onSubmit={submit}>
-        <p><bdi>{pending.user.email}</bdi>{pending.role ? ` · ${pending.role}` : ""}</p>
+        <p><bdi>{pending.user.email}</bdi>{pending.role ? ` · ${t(pending.role === "admin" ? "Administrator" : "User")}` : ""}</p>
         <p>{t(ACTIONS[pending.action][1])}</p>
         {actionError && <Alert type="error">{actionError}</Alert>}
         <PasswordInput label={t("Current administrator password")} autoComplete="current-password" required

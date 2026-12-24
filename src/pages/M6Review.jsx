@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FileUp, LockKeyhole, UserRound } from "lucide-react";
 import LocalFilePicker from "../components/LocalFilePicker.jsx";
 import { checkDraftFiles } from "../avatar/reviewFiles.js";
 import LanguageSelector from "../components/LanguageSelector.jsx";
@@ -74,9 +75,10 @@ export default function M6Review() {
     <div className="page-head"><div>
       <h1>{t("Private M6 prototype")}</h1>
       <p>{t("All seven animations passed visual review. Fluent signer review and publication permission are pending.")}</p>
-    </div></div>
-    <div className="grid grid-main">
+    </div><span className="badge badge-gray"><LockKeyhole size={14} aria-hidden="true" />{t("Private drafts")}</span></div>
+    <div className="review-layout">
       <form className="card stack" onSubmit={translate}>
+        <div className="card-head"><h2 className="row"><FileUp size={20} aria-hidden="true" />{t("Draft setup")}</h2></div>
         <LocalFilePicker id="m6-clips" label={t("Local draft clips")} accept=".json" count={selection.length}
           hint={t("Select the seven clip JSONs from avatar-authoring/drafts. The files stay on this device.")}
           onPick={selectClips} />
@@ -94,7 +96,7 @@ export default function M6Review() {
         <a href="/scripts/avatar-review.html">{t("Open synchronized reference review")}</a>
       </form>
       <section className="card stack">
-        <h2>{t("Prototype playback")}</h2>
+        <div className="card-head"><h2 className="row"><UserRound size={20} aria-hidden="true" />{t("Prototype playback")}</h2></div>
         <SignSequence items={items} />
         {missing.length > 0 &&
           <p role="status" className="muted">{t("Missing local clips:")} <bdi>{missing.join(", ")}</bdi></p>}
