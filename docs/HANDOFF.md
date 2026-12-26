@@ -2,11 +2,29 @@
 
 ## State
 
+Production FastAPI can serve the built frontend with HTTPS enforcement, CSP and sensitive-response cache controls. The [browser policy checklist](../SECURITY_PROGRESS.md#frontend-sessions-and-browser-policy) records local verification and separate checks for a deployed edge, Google callback and TURN.
+
+Email signup now requires SMTP verification and password proof. Existing accounts and Google OAuth retain their sign-in paths. New password writes require outbound access to the padded Pwned Passwords range API. The [security checklist](../SECURITY_PROGRESS.md#authentication-follow-up) tracks remaining staging checks for SMTP and password screening egress.
+
+Profile includes recent sign-ins, active-device revocation and sign-out everywhere. Google OIDC tests use signed local tokens and a fixed redirect derived from `SSP_ORIGIN`. The registered localhost redirect remains `http://localhost:5173/api/auth/google/callback`. Provider callback, onboarding and linking still need a dedicated Google test account for live verification.
+
+Administrator sign-in now requires authenticator 2FA, and regular accounts can opt in from Profile. Before deploying, configure the shared MFA encryption key and prepare administrator grants using the [rollout instructions](../README.md#two-factor-authentication-and-administrator-rollout).
+
+Administrators now have shortened session windows and can deactivate, restore and confirm permanent deletion in Accounts. Promotion requires enrolled MFA. See the [audit deployment requirements](../README.md#deployment-boundary) for audit database permissions, signing keys, immutable retention and delivery of suspicious-access alerts.
+
 The workspace root contains the project architecture DOCX. The parent contains the SRS/SDS v1.2 and 30 percent progress report, which also describes the implementation sequence.
 
 React/Vite calls same-origin FastAPI endpoints backed by MongoDB 7.x. The server factory is `backend.app:create_app`. Use a MongoDB replica set and the exact setup commands in [README](../README.md). The database uses indexes and transactions. The development browser proxy sends `/api` to port 8000. Mock browser accounts are disabled by default and unavailable in production. The real DEV sequence adapter needs `SSP_DEV_SIMULATION=true` and a signed-in account.
 
 Verified work and blockers are in the [implementation ledger](IMPLEMENTATION_PROGRESS.md). Security, provider, and asset decisions are in [implementation decisions](IMPLEMENTATION_DECISIONS.md). The [bilingual review cases](PSL_REVIEW_FIXTURES.md) await live provider results and a human reviewer.
+
+## Local sign-in recovery
+
+The current development configuration uses database `signspeakpk_local_dev` on the `ssp-final-qa` replica set at port 27128. If Vite serves the page and `/api/health` returns 500, check that this replica and FastAPI are running. On this machine the existing WiredTiger files are under `ssp-final-qa-mongodb-7.0.37/data-7431727328e641a88e32b2b7de9e162a` in the temporary directory. Restart `mongod` with that existing data directory, loopback port 27128 and replica name `ssp-final-qa`. Then start FastAPI using `.env.local` as described in the [README](../README.md#local-development).
+
+This recovery added missing expiry indexes for the empty `pending_registrations` and `mfa_enrollments` collections with the maintenance command. The email preflight reported zero findings. The development configuration and existing accounts were preserved.
+
+If password sign-in works and Google returns a generic error after redirect, check outbound HTTPS from the FastAPI process to `oauth2.googleapis.com` and `www.googleapis.com`. The restricted launcher could reach neither. Both endpoints responded from a network-enabled Windows shell. Restarting only the localhost FastAPI process from that shell preserved the existing `.env.local` and database. Google accepted the localhost authorization handoff, and the local cancellation path and isolated OAuth tests passed. A user must still complete the Google account prompt to verify the real callback.
 
 ## Continue here
 

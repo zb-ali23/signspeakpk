@@ -6,7 +6,7 @@ import { ToastProvider } from "../src/contexts/ToastContext.jsx";
 import LocalFilePicker from "../src/components/LocalFilePicker.jsx";
 import LanguageSelector from "../src/components/LanguageSelector.jsx";
 import { PageLoader } from "../src/components/Feedback.jsx";
-import { readReviewJson, checkDraftFiles } from "../src/avatar/reviewFiles.js";
+import { readReviewJson, checkDraftFiles, checkReferenceVideos } from "../src/avatar/reviewFiles.js";
 import "../src/styles/global.css";
 import "../src/styles/workspace.css";
 import "../src/styles/motion.css";
@@ -29,8 +29,8 @@ function PrivateReview() {
   const { t } = useSettings();
   useEffect(() => { document.title = t("M6 avatar review"); }, [t]);
   if (loading) return <PageLoader />;
-  if (!user?.profile || user.mustChangePassword) return (
-    <main className="content review-main workspace-content">
+  if (!user?.profile || user.mustChangePassword || user.mfaRequired) return (
+    <main className="content review-main workspace-content motion-page">
       <section className="card stack">
         <h1>{t("M6 avatar review")}</h1>
         <p>{t("Sign in to open the private review tool.")}</p>
@@ -48,6 +48,7 @@ function Review() {
   const [rejectedFiles, setRejectedFiles] = useState([]);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [referenceError, setReferenceError] = useState(null);
+  const [rejectedReferences, setRejectedReferences] = useState([]);
   const [references, setReferences] = useLocalFiles();
   const [clips, setClips] = useLocalFiles();
   const [steps, setSteps] = useState([]);
@@ -62,6 +63,7 @@ function Review() {
   const [frame, setFrame] = useState(null);
   const [position, setPosition] = useState(0);
   const video = useRef(null);
+  const referenceCheck = useRef(null);
   const clock = useRef({ phase: "ready", began: 0 });
   const step = steps[index];
   const start = step?.start ?? 0;
@@ -75,6 +77,22 @@ function Review() {
     video.current?.pause();
     setPlaying(false);
   }, []);
+
+  useEffect(() => () => referenceCheck.current?.abort(), []);
+
+  async function selectReferences(files) {
+    stop();
+    referenceCheck.current?.abort();
+    const controller = new AbortController();
+    referenceCheck.current = controller;
+    setReferenceError(null);
+    setRejectedReferences([]);
+    setReferences([]);
+    const { accepted, rejected } = await checkReferenceVideos(files, controller.signal);
+    if (controller.signal.aborted) return;
+    setReferences(accepted);
+    setRejectedReferences(rejected);
+  }
 
   async function loadReview(files) {
     stop();
@@ -189,7 +207,7 @@ function Review() {
   }
 
   const missingFiles = step ? [!clipUrl && step.clip, !reference && step.reference].filter(Boolean) : [];
-  return <main className="content review-main workspace-content stack">
+  return <main className="content review-main workspace-content stack motion-page">
     <header className="page-head">
       <div><h1>{t("M6 avatar review")}</h1><p>{t("Private drafts. Fluent signer review pending.")}</p></div>
       <div className="row">
@@ -199,13 +217,8 @@ function Review() {
     </header>
     <div className="card review-file-grid">
       <LocalFilePicker label={t("Reference videos")} hint={t("Select local MP4 files for comparison.")} accept="video/mp4"
-        count={Object.keys(references).length} onPick={files => {
-          stop();
-          setReferenceError(null);
-          const videos = files.filter(file => file.name.toLowerCase().endsWith(".mp4") && file.size);
-          setReferences(videos);
-          if (videos.length !== files.length) setState("Select valid MP4 reference files.");
-        }} />
+        count={Object.keys(references).length} onPick={selectReferences} />
+      {rejectedReferences.length > 0 && <p role="alert">{t("Invalid or unsupported reference videos:")} <bdi>{rejectedReferences.join(", ")}</bdi></p>}
       <LocalFilePicker label={t("Draft clips and review manifest")} hint={t("Select demo-review.json together with the local draft files.")}
         accept=".json" count={Object.keys(clips).length} onPick={loadReview} />
     </div>

@@ -28,6 +28,7 @@ export default function Recognition() {
   const { notify } = useToast();
   const { cameras, refresh } = useMediaDevices();
   const cam = useCamera({ deviceId: settings.cameraId });
+  const stopCapture = cam.stop;
   const [mode, setMode] = useState("conversation");
   const [status, setStatus] = useState(S.IDLE);
   const [running, setRunning] = useState(false);
@@ -54,21 +55,43 @@ export default function Recognition() {
   const browserRequest = useRef(null);
   const sentenceConsent = useCloudConsent(sentenceConsentService);
   const speechConsent = useCloudConsent("speech");
+  const frameConsent = useCloudConsent(null, { once: true });
   const [devLabel, setDevLabel] = useState("");
   const sessionRef = useRef(null);
   const timerRef = useRef(null);
+  const streamVersion = useRef(0);
   const lang = settings.outputLanguage;
 
   const stopRecognition = useCallback(() => {
+    streamVersion.current++;
     clearInterval(timerRef.current);
     timerRef.current = null;
-    sessionRef.current?.close();
+    const session = sessionRef.current;
     sessionRef.current = null;
+    session?.close();
     setRunning(false);
     setStatus((s) => (s === S.NOT_CONNECTED ? s : S.IDLE));
   }, []);
 
-  useEffect(() => () => stopRecognition(), [stopRecognition]);
+  const failRecognition = useCallback(() => {
+    stopRecognition();
+    stopCapture();
+    setStatus(S.UNAVAILABLE);
+  }, [stopRecognition, stopCapture]);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", stopRecognition);
+    return () => {
+      window.removeEventListener("pagehide", stopRecognition);
+      stopRecognition();
+    };
+  }, [stopRecognition]);
+  useEffect(() => {
+    if (cam.state === "error" && sessionRef.current) {
+      stopRecognition();
+      setStatus(S.UNAVAILABLE);
+    }
+  }, [cam.state, stopRecognition]);
   useEffect(() => {
     let active = true;
     simulationAvailable().then((enabled) => { if (active) setSimulation(enabled); }).catch(() => {});
@@ -111,26 +134,51 @@ export default function Recognition() {
       setSentenceLanguage(lang);
       setStatus(S.COLLECTING);
     }
-    if (ev.type === "error") { setStatus(S.UNAVAILABLE); notify(ev.message || t("The recognition service reported an error."), "error"); }
-  }, [addAccepted, notify, lang]);
+    if (ev.type === "error") { failRecognition(); notify(t("The recognition service reported an error."), "error"); }
+  }, [addAccepted, failRecognition, notify, t, lang]);
 
   const startCamera = async () => { await cam.start(); refresh(); };
-  const stopCamera = () => { stopRecognition(); cam.stop(); };
+  const stopCamera = () => { stopRecognition(); stopCapture(); };
 
   const startRecognition = async () => {
-    if (cam.state !== "on") { const s = await cam.start(); if (!s) return; refresh(); }
+    const version = ++streamVersion.current;
     setStatus(S.CONNECTING);
     const info = await checkRecognitionBackend();
+    if (version !== streamVersion.current) return;
     setBackendInfo(info);
     if (!info.connected) { setStatus(S.NOT_CONNECTED); return; }
-    const session = createRecognitionSession({ mode, language: lang, onEvent: handleEvent, onClose: () => { if (timerRef.current) { setStatus(S.UNAVAILABLE); stopRecognition(); } } });
-    if (!session) { setStatus(S.NOT_CONNECTED); setBackendInfo({ connected: false, reason: "noStream" }); return; }
+    const allowed = await frameConsent.requestConsent(t("recognitionFrameNotice"));
+    if (version !== streamVersion.current) return;
+    if (!allowed) { setStatus(S.IDLE); return; }
+    if (!cam.stream.current) {
+      const stream = await cam.start();
+      if (version !== streamVersion.current) return;
+      if (!stream) { setStatus(S.IDLE); return; }
+      refresh();
+    }
+    const session = createRecognitionSession({ mode, language: lang, onEvent: handleEvent,
+      onClose: () => { if (sessionRef.current === session) failRecognition(); } });
+    if (!session) {
+      stopCapture();
+      setStatus(S.NOT_CONNECTED);
+      setBackendInfo({ connected: false, reason: "noStream" });
+      return;
+    }
     sessionRef.current = session;
     setRunning(true);
     setStatus(S.COLLECTING);
+    let encoding = false;
     timerRef.current = setInterval(async () => {
-      const frame = await cam.captureFrame();
-      if (frame) sessionRef.current?.sendFrame(frame);
+      if (encoding || !session.canSendFrame) return;
+      encoding = true;
+      try {
+        const frame = await cam.captureFrame();
+        if (frame && sessionRef.current === session) session.sendFrame(frame);
+      } catch {
+        if (sessionRef.current === session) failRecognition();
+      } finally {
+        encoding = false;
+      }
     }, FRAME_INTERVAL_MS);
   };
 
@@ -294,6 +342,7 @@ export default function Recognition() {
     <div className="recognition-page">
       {sentenceConsent.consentDialog}
       {speechConsent.consentDialog}
+      {frameConsent.consentDialog}
       <div className="recognition-heading">
         <h1>{t("Sign to text")}</h1>
         <p>{t("Keep your hands in frame and sign at a steady pace.")}</p>
@@ -315,8 +364,8 @@ export default function Recognition() {
               </>} />
             <LatestSign latest={latest} emptyText={notConnected ? t("modelNotConnected") : null} />
             <div className="recognition-camera-buttons">
-                {cam.state !== "on" ? (
-                  <button className="btn btn-primary" onClick={startCamera} disabled={cam.state === "starting"}><Camera size={18} aria-hidden="true" />{t("startCamera")}</button>
+                {cam.state !== "on" && cam.state !== "starting" ? (
+                  <button className="btn btn-primary" onClick={startCamera} disabled={status === S.CONNECTING}><Camera size={18} aria-hidden="true" />{t("startCamera")}</button>
                 ) : (
                   <button className="btn btn-secondary" onClick={stopCamera}><CameraOff size={18} aria-hidden="true" />{t("stopCamera")}</button>
                 )}
@@ -336,7 +385,7 @@ export default function Recognition() {
                   {cameras.map((c, i) => <option key={c.deviceId || i} value={c.deviceId}>{c.label || `${t("camera")} ${new Intl.NumberFormat(settings.uiLanguage).format(i + 1)}`}</option>)}
                 </select>
               </label>
-              <p className="muted row" style={{ gap: 8, marginTop: 8, marginBottom: 0, fontSize: "0.86rem" }}><ShieldCheck size={16} color="var(--green)" />{t("privacyNotice")}</p>
+              <p className="muted row type-description" style={{ gap: 8, marginTop: 8, marginBottom: 0 }}><ShieldCheck size={16} color="var(--green)" />{t("privacyNotice")}</p>
             </details>
           </div>
 
@@ -408,7 +457,7 @@ export default function Recognition() {
     {import.meta.env.DEV && simulation && (
       <div className="card" style={{ borderStyle: "dashed", borderColor: "#d9a441" }}>
         <div className="row" style={{ gap: 8, marginBottom: 8 }}><FlaskConical size={18} color="var(--amber)" /><strong>{t("developmentTest")}</strong><span className="badge badge-amber">DEV</span></div>
-        <p className="muted" style={{ fontSize: "0.88rem" }}>{t("developmentTestHint")}</p>
+        <p className="muted type-description">{t("developmentTestHint")}</p>
         <form className="row" onSubmit={addDevLabel}>
           <input className="input" style={{ maxWidth: 260 }} value={devLabel} onChange={(e) => setDevLabel(e.target.value)} placeholder="HELLO" aria-label={t("manualLabel")} maxLength={50} />
           <button className="btn btn-secondary" disabled={busy}>{t("addLabel")}</button>

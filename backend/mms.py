@@ -9,11 +9,14 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from hashlib import sha256
 from pathlib import Path
-from queue import Empty, Queue
+from queue import Empty, Full, Queue
 from threading import RLock, Thread
 from time import monotonic
 
-from .providers import AzureSpeech, ProviderUnavailable
+from .providers import AzureSpeech, MAX_SPEECH_BYTES, ProviderUnavailable
+
+
+MAX_RESPONSE_CHARS = 4 * ((MAX_SPEECH_BYTES + 2) // 3) + 1024
 
 
 class SpeechBusy(Exception):
@@ -36,6 +39,7 @@ class MmsSpeech:
         self._lock = RLock()
         self._cache = OrderedDict()
         self._pending = None
+        self._cache_pending = False
         self._waiters = 0
         self._process = None
         self._closed = False
@@ -61,6 +65,13 @@ class MmsSpeech:
             for key in [key for key, (expiry, _) in self._cache.items() if expiry <= current]:
                 del self._cache[key]
 
+    def forget_session(self, session):
+        with self._lock:
+            for key in [key for key in self._cache if key[0] == session]:
+                del self._cache[key]
+            if self._pending and self._pending[0][0] == session:
+                self._cache_pending = False
+
     def synthesize(self, text, language, rate, session):
         if len(text) > 240:
             raise UnsupportedSpeech
@@ -75,6 +86,7 @@ class MmsSpeech:
             if self._waiters >= 8 or (self._pending and self._pending[0] != key):
                 raise SpeechBusy
             if not self._pending:
+                self._cache_pending = True
                 job = self._executor.submit(self._generate, key, text)
                 self._pending = (key, job)
             _, job = self._pending
@@ -92,7 +104,7 @@ class MmsSpeech:
         try:
             audio = self._infer(text, language, rate)
             with self._lock:
-                if not self._closed and len(audio) <= self.cache_bytes:
+                if not self._closed and self._cache_pending and len(audio) <= self.cache_bytes:
                     self._cache[key] = (monotonic() + self.ttl, audio)
                     while len(self._cache) > 32 or sum(len(data) for _, data in self._cache.values()) > self.cache_bytes:
                         self._cache.popitem(last=False)
@@ -119,14 +131,21 @@ class MmsSpeech:
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
-        self._responses = Queue()
+        self._responses = Queue(maxsize=2)
 
         def read_responses(stream, queue):
             try:
-                for line in stream:
-                    queue.put(line)
+                while line := stream.readline(MAX_RESPONSE_CHARS + 1):
+                    if len(line) > MAX_RESPONSE_CHARS or not line.endswith("\n"):
+                        break
+                    queue.put_nowait(line)
+            except (OSError, UnicodeError, Full):
+                pass
             finally:
-                queue.put(None)
+                try:
+                    queue.put_nowait(None)
+                except Full:
+                    pass
 
         Thread(target=read_responses, args=(self._process.stdout, self._responses), daemon=True).start()
         return self._process, self._responses
@@ -138,14 +157,21 @@ class MmsSpeech:
             process.stdin.write(json.dumps({"text": text, "language": language, "rate": rate}) + "\n")
             process.stdin.flush()
             response = json.loads(responses.get(timeout=self.job_timeout) or "{}")
+            if not isinstance(response, dict):
+                raise ValueError("Invalid local worker response.")
             if response.get("status") == "unsupported":
                 raise UnsupportedSpeech
             if response.get("status") == "unavailable":
                 raise ProviderUnavailable
             if response.get("status") != "ok":
                 raise ValueError("Local worker failed.")
-            return base64.b64decode(response.get("audio", ""), validate=True)
-        except (OSError, ValueError, Empty):
+            if text is None:
+                return b""
+            audio = base64.b64decode(response["audio"], validate=True)
+            if not audio or len(audio) > MAX_SPEECH_BYTES:
+                raise ValueError("Invalid local worker audio size.")
+            return audio
+        except (OSError, ValueError, TypeError, KeyError, Empty):
             with self._lock:
                 self._stop_process()
             raise ProviderUnavailable from None

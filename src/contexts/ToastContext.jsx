@@ -40,7 +40,8 @@ export function ToastProvider({ children }) {
     setToasts((t) => [...t, { id, message, type }]);
     if (ms) setTimeout(() => dismiss(id), ms);
   }, [dismiss]);
-  const value = useMemo(() => ({ notify }), [notify]);
+  const clearToasts = useCallback(() => setToasts([]), []);
+  const value = useMemo(() => ({ notify, clearToasts }), [notify, clearToasts]);
   return (
     <ToastContext.Provider value={value}>
       {children}

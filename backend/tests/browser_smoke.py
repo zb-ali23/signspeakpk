@@ -2,18 +2,20 @@
 
 import os
 import sys
+from base64 import b64encode
 from pathlib import Path
 from tempfile import gettempdir
 from urllib.parse import urlsplit
-from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
 
 def run():
     origin = os.getenv("SSP_BROWSER_ORIGIN", "http://localhost:5173")
-    email = f"smoke-{uuid4().hex[:10]}@example.org"
-    password = "Smoke passphrase 12"
+    email = os.getenv("SSP_BROWSER_TEST_EMAIL")
+    password = os.getenv("SSP_BROWSER_TEST_PASSWORD")
+    if not email or not password:
+        raise SystemExit("Configure a verified synthetic account for the isolated browser smoke test.")
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", args=[
             "--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
@@ -25,14 +27,7 @@ def run():
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
 
-        page.goto(origin + "/register")
-        page.get_by_label("Full name").fill("Browser Smoke")
-        page.locator("input[type=email]").fill(email)
-        page.locator("input[autocomplete=new-password]").nth(0).fill(password)
-        page.locator("input[autocomplete=new-password]").nth(1).fill(password)
-        page.locator("input[value=hearing]").check()
-        page.locator("form button.btn-primary").click()
-        page.wait_for_url("**/login", timeout=10000)
+        page.goto(origin + "/login")
         page.locator("input[type=email]").fill(email)
         page.locator("input[autocomplete=current-password]").fill(password)
         page.locator("form button.btn-primary").click()
@@ -41,6 +36,7 @@ def run():
         expect(page.locator("h1")).to_be_visible()
 
         page.goto(origin + "/app/settings")
+        page.locator("#settings-privacy > summary").click()
         page.get_by_role("switch", name="Save translation history").click()
         expect(page.get_by_role("switch", name="Save translation history")).to_be_checked()
         page.goto(origin + "/app/recognition")
@@ -251,13 +247,40 @@ def run_ui():
     pending = []
     signed_in = False
     translation_error = False
+    device_id = "2" * 32
+    devices = [{"id": "1" * 32, "browser": "Chrome", "current": True, "lastSeen": "2026-12-25T12:00:00Z"},
+               {"id": device_id, "browser": "Firefox", "current": False, "lastSeen": "2026-12-25T11:00:00Z"}]
 
     def api(route):
+        nonlocal signed_in
         path = urlsplit(route.request.url).path
         if path == "/api/auth/me":
             route.fulfill(json=session if signed_in else {"user": None})
         elif path == "/api/auth/login":
             route.fulfill(json=session)
+        elif path == "/api/auth/sessions":
+            route.fulfill(json={"devices": devices, "hasMore": False, "loginHistory": [
+                {"method": "password", "signedInAt": "2026-12-25T12:00:00Z", "browser": "Chrome"},
+            ]})
+        elif path == "/api/auth/sessions/" + device_id and route.request.method == "DELETE":
+            assert route.request.headers.get("x-csrf-token") == "fixture"
+            devices.pop()
+            route.fulfill(status=204)
+        elif path == "/api/auth/logout-all" and route.request.method == "POST":
+            assert route.request.headers.get("x-csrf-token") == "fixture"
+            signed_in = False
+            route.fulfill(status=204)
+        elif path == "/api/admin/users/lifecycle-target/activation" and route.request.method == "PATCH":
+            data = route.request.post_data_json
+            assert data["confirm"] is True and data["deactivated"] is True
+            responses["/api/admin/users"]["items"][-1]["deactivated"] = True
+            route.fulfill(json={"ok": True})
+        elif path == "/api/admin/users/lifecycle-target" and route.request.method == "DELETE":
+            data = route.request.post_data_json
+            assert data["confirm"] is True and data["confirmEmail"] == "lifecycle@example.org"
+            responses["/api/admin/users"]["items"].pop()
+            responses["/api/admin/users"]["total"] -= 1
+            route.fulfill(json={"ok": True})
         elif path == "/api/users/me/settings":
             if route.request.method == "PATCH":
                 settings.update(route.request.post_data_json)
@@ -290,8 +313,10 @@ def run_ui():
         page.on("response", lambda res: failures.append(f"{res.status} {urlsplit(res.url).path}")
                 if res.status >= 400 and not (res.status == 503 and translation_error) else None)
         page.goto(origin + "/")
+        skip_link = page.get_by_role("link", name="Skip to content")
+        skip_link.wait_for(state="attached")
         page.keyboard.press("Tab")
-        expect(page.get_by_role("link", name="Skip to content")).to_be_focused()
+        expect(skip_link).to_be_focused()
         page.keyboard.press("Enter")
         expect(page.get_by_role("main")).to_be_focused()
         fits(page)
@@ -393,15 +418,154 @@ def run_ui():
         page.goto(origin + "/app/settings")
         expect(page.locator("html")).to_have_css("font-size", "20px")
         fits(page)
+        responses["/api/admin/users"]["items"].append({"id": "lifecycle-target", "name": "Lifecycle Fixture",
+            "email": "lifecycle@example.org", "role": "user", "hasPassword": True, "deactivated": False})
+        responses["/api/admin/users"]["total"] += 1
+        page.goto(origin + "/app/admin/accounts")
+        target = page.get_by_role("row").filter(has_text="Lifecycle Fixture")
+        target.get_by_role("button", name="غیر فعال کریں", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_label("منتظم کا موجودہ پاس ورڈ").fill("Synthetic administrator password")
+        dialog.get_by_role("button", name="تصدیق کریں", exact=True).click()
+        target.get_by_role("button", name="مستقل طور پر حذف کریں", exact=True).click()
+        dialog.get_by_label("منتظم کا موجودہ پاس ورڈ").fill("Synthetic administrator password")
+        final_confirm = dialog.get_by_role("button", name="تصدیق کریں", exact=True)
+        expect(final_confirm).to_be_disabled()
+        dialog.get_by_label("تصدیق کے لیے اکاؤنٹ کا ای میل درج کریں").fill("lifecycle@example.org")
+        final_confirm.click()
+        expect(target).to_have_count(0)
+        fits(page)
         account["role"] = "user"
         page.goto(origin + "/app/admin/accounts")
         expect(page).to_have_url(origin + "/unauthorized")
+        literal_text = '<b data-history-fixture="text">اردو & English</b>'
+        responses["/api/history"]["items"] = [{"id": "legacy:fixture", "type": "voiceToSign", "language": "ur",
+                                                 "input": literal_text, "createdAt": "2026-12-25T12:00:00Z"}]
+        page.goto(origin + "/app/history")
+        expect(page.get_by_text(literal_text, exact=True)).to_be_visible()
+        expect(page.locator("[data-history-fixture]")).to_have_count(0)
+        page.goto(origin + "/app/profile")
+        page.get_by_text("سائن اِن کی سرگرمی", exact=True).click()
+        expect(page.get_by_role("heading", name="فعال ڈیوائسز")).to_be_visible()
+        expect(page.get_by_text("یہ ڈیوائس", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="حالیہ سائن اِن")).to_be_visible()
+        page.get_by_role("button", name="اس ڈیوائس سے سائن آؤٹ کریں", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog.get_by_role("button", name="منسوخ", exact=True)).to_be_focused()
+        dialog.get_by_role("button", name="اس ڈیوائس سے سائن آؤٹ کریں", exact=True).click()
+        expect(page.get_by_text("Firefox", exact=True)).to_have_count(0)
+        fits(page)
+        page.get_by_role("button", name="تمام ڈیوائسز سے سائن آؤٹ کریں", exact=True).click()
+        dialog.get_by_role("button", name="تمام ڈیوائسز سے سائن آؤٹ کریں", exact=True).click()
+        expect(page).to_have_url(origin + "/login")
         assert not unexpected, unexpected
         assert not failures, failures
         browser.close()
-    print("PASS: keyboard and RTL navigation, reflow, translation and playback, M6 mapping, admin dialog and route guard")
+    print("PASS: keyboard and RTL navigation, reflow, translation and playback, M6, admin guards and session controls")
+
+
+def run_auth_ui():
+    origin = os.getenv("SSP_BROWSER_ORIGIN", "http://localhost:5173")
+    password = "a synthetic browser passphrase"
+    token = "v" * 43
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width": 390, "height": 800})
+        page.route("**/api/auth/me", lambda route: route.fulfill(status=401, json={}))
+        page.route("**/api/auth/google/status", lambda route: route.fulfill(json={"available": False}))
+        page.route("**/api/auth/register", lambda route: route.fulfill(status=201, json={"ok": True}))
+        page.route("**/api/auth/verify-email", lambda route: route.fulfill(json={"ok": True}))
+        page.goto(origin + "/register")
+        page.get_by_label("Full name").fill("Browser Smoke")
+        page.locator("input[type=email]").fill("browser@example.org")
+        page.locator("input[autocomplete=new-password]").nth(0).fill(password)
+        page.locator("input[autocomplete=new-password]").nth(1).fill(password)
+        page.locator("input[value=hearing]").check()
+        page.locator("form button.btn-primary").click()
+        expect(page).to_have_url(origin + "/login")
+        expect(page.get_by_text("If registration is available for this address", exact=False)).to_be_visible()
+        page.goto(origin + "/verify-email#" + token)
+        expect(page).to_have_url(origin + "/verify-email")
+        expect(page.get_by_role("heading", name="Verify your email")).to_be_visible()
+        page.get_by_role("button", name="اردو", exact=True).click()
+        expect(page.locator("html")).to_have_attribute("dir", "rtl")
+        expect(page.get_by_role("heading", name="اپنی ای میل کی تصدیق کریں")).to_be_visible()
+        page.locator("input[autocomplete=current-password]").fill(password)
+        with page.expect_request("**/api/auth/verify-email") as verification:
+            page.get_by_role("button", name="ای میل کی تصدیق کریں", exact=True).click()
+        assert verification.value.post_data_json == {"token": token, "password": password}
+        expect(page.get_by_text("ای میل کی تصدیق ہو گئی ہے۔ سائن اِن کریں۔", exact=True)).to_be_visible()
+        browser.close()
+    print("PASS: registration handoff, verification fragment cleanup, password proof and Urdu RTL")
+
+
+def run_mfa_ui():
+    origin = os.getenv("SSP_BROWSER_ORIGIN", "http://localhost:5173")
+    user = {"id": "fixture", "name": "MFA fixture", "email": "mfa@example.org", "role": "admin",
+            "profile": "hearing", "hasPassword": True, "mfaRequired": True, "mfaEnabled": False}
+    code = "1" * 32
+    setup = {"enrollmentId": "fixture", "setupKey": "A" * 32, "qrSvg": b64encode(
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>').decode()}
+
+    def api(route):
+        path = urlsplit(route.request.url).path
+        if path == "/api/auth/me":
+            route.fulfill(json={"user": user, "csrfToken": "fixture"})
+        elif path == "/api/auth/mfa/enroll":
+            assert route.request.headers["x-csrf-token"] == "fixture"
+            assert route.request.post_data_json == {"grant": "B" * 43}
+            route.fulfill(json=setup)
+        elif path == "/api/auth/mfa/confirm":
+            assert route.request.post_data_json == {"enrollmentId": "fixture", "code": "123456"}
+            user.update(mfaRequired=False, mfaEnabled=True)
+            route.fulfill(json={"user": user, "csrfToken": "confirmed", "recoveryCodes": [code]})
+        elif path == "/api/auth/mfa/verify":
+            assert route.request.post_data_json == {"code": code}
+            user["mfaRequired"] = False
+            route.fulfill(json={"user": user, "csrfToken": "verified"})
+        elif path == "/api/users/me/settings":
+            assert not user["mfaRequired"]
+            route.fulfill(json={"settings": {}, "consents": {}})
+        else:
+            route.fulfill(json={"items": [], "models": {}})
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width": 320, "height": 800})
+        page.route("**/api/**", api)
+        page.goto(origin + "/app/admin/accounts")
+        expect(page).to_have_url(origin + "/app/mfa")
+        expect(page.get_by_role("heading", name="Two-factor authentication")).to_be_visible()
+        page.get_by_label("Administrator enrollment grant", exact=True).fill("B" * 43)
+        page.get_by_role("button", name="Start setup").click()
+        expect(page.get_by_role("heading", name="Set up your authenticator app")).to_be_focused()
+        expect(page.get_by_role("img", name="Authenticator setup QR code")).to_be_visible()
+        page.get_by_role("button", name="اردو", exact=True).click()
+        expect(page.locator("html")).to_have_attribute("dir", "rtl")
+        page.get_by_label("توثیقی ایپ کا کوڈ", exact=True).fill("123456")
+        page.get_by_role("button", name="سیٹ اپ کی تصدیق کریں").click()
+        expect(page.get_by_role("heading", name="اپنے بازیابی کوڈ محفوظ کریں")).to_be_focused()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("button", name="میں نے بازیابی کوڈ محفوظ کر لیے ہیں").click()
+        expect(page).to_have_url(origin + "/app")
+        user["mfaRequired"] = True
+        page.goto(origin + "/app")
+        expect(page).to_have_url(origin + "/app/mfa")
+        page.get_by_role("button", name="بازیابی کوڈ استعمال کریں", exact=True).click()
+        page.get_by_label("بازیابی کوڈ", exact=True).fill(code)
+        page.get_by_role("button", name="تصدیق کریں اور سائن اِن کریں").click()
+        expect(page).to_have_url(origin + "/app")
+        browser.close()
+    print("PASS: administrator MFA gate, QR and manual key setup, recovery code focus, narrow Urdu RTL and recovery sign-in")
 
 
 if __name__ == "__main__":
-    (run_ui if "--ui" in sys.argv else run)()
+    if "--auth-ui" in sys.argv:
+        run_auth_ui()
+    elif "--ui" in sys.argv:
+        run_ui()
+    elif "--mfa-ui" in sys.argv:
+        run_mfa_ui()
+    else:
+        run()
 

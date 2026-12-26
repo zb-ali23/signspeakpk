@@ -1,4 +1,5 @@
 import { readFile, readdir } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { RIG_VERSION, validateAvatarClip } from "../src/avatar/keyframes.js";
 
 const projectFile = (path) => new URL(`../${path}`, import.meta.url);
@@ -20,6 +21,22 @@ async function getRigTargets() {
   };
 }
 
+export function checkPublicClips(signs, entries) {
+  const released = new Set();
+  for (const sign of signs) {
+    if (sign.availability !== "available") continue;
+    const technicalDemo = sign.id === "technical-rig-test" && sign.clip === "rig-demo.json" &&
+      sign.reviewStatus === "technical";
+    if (!technicalDemo && sign.reviewStatus !== "reviewed") {
+      throw new Error("An available PSL clip requires linguistic approval.");
+    }
+    released.add(sign.clip);
+  }
+  if (entries.some(entry => !entry.isFile() || !released.has(entry.name))) {
+    throw new Error("The public avatar clip directory contains content outside the release manifest.");
+  }
+}
+
 async function checkRegistry(registry, rig) {
   const ids = new Set(registry.candidates.map(({ id }) => id));
   if (ids.size !== registry.candidates.length || registry.rigVersion !== RIG_VERSION) {
@@ -27,6 +44,7 @@ async function checkRegistry(registry, rig) {
   }
   const manifest = await readJson(projectFile("public/avatar/manifest.json"));
   if (manifest.rigVersion !== RIG_VERSION) throw new Error("The release must use the authoring rig.");
+  checkPublicClips(manifest.signs, await readdir(projectFile("public/avatar/clips"), { withFileTypes: true }));
   for (const sign of manifest.signs) {
     const candidate = registry.candidates.find(({ id }) => id === sign.id);
     if (candidate && (!candidate.permission?.publicationRecord?.trim() || !candidate.review?.record?.trim())) {
@@ -79,8 +97,10 @@ async function main() {
   await checkRegistry(registry, await getRigTargets());
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
 

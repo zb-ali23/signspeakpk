@@ -3,12 +3,12 @@ import ConsentDialog from "../components/ConsentDialog.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import { useToast } from "../contexts/ToastContext.jsx";
 
-export function useCloudConsent(service = "browserStt") {
+export function useCloudConsent(service = "browserStt", { once = false } = {}) {
   const { consents, setConsent, t } = useSettings();
   const { notify } = useToast();
   const [purpose, setPurpose] = useState("");
   const resolver = useRef(null);
-  const consent = consents[service] ?? null;
+  const consent = once ? null : consents[service] ?? null;
 
   useEffect(() => () => resolver.current?.(false), []);
 
@@ -24,7 +24,7 @@ export function useCloudConsent(service = "browserStt") {
     if (!resolve) return;
     setPurpose("");
     try {
-      await setConsent(service, allowed);
+      if (!once) await setConsent(service, allowed);
       resolve(allowed);
     } catch (err) {
       notify(t(err.message), "error");
@@ -34,7 +34,7 @@ export function useCloudConsent(service = "browserStt") {
     }
   };
 
-  const dialog = <ConsentDialog open={Boolean(purpose)} purpose={purpose}
+  const dialog = <ConsentDialog open={Boolean(purpose)} purpose={purpose} once={once}
     onAccept={() => finish(true)} onDecline={() => finish(false)} />;
   return { requestConsent, consentDialog: dialog, consent };
 }

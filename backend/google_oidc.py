@@ -1,11 +1,12 @@
 from base64 import urlsafe_b64encode
 from datetime import timedelta
 from hashlib import sha256
+import re
 from secrets import token_urlsafe
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
@@ -13,8 +14,9 @@ from google.oauth2.id_token import verify_oauth2_token
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from .core import check_origin, digest, now, set_cookie, state, verify_password
-from .identity import (Credentials, Password, Payload, Profile, auth_response, issue_session,
+from . import account_mail
+from .core import ENABLED_ACCOUNT, check_origin, digest, now, set_cookie, state, verify_password
+from .identity import (Credentials, Password, Payload, Profile, issue_session,
                        new_user, session_user, sign_in, throttle)
 
 router = APIRouter()
@@ -94,16 +96,17 @@ def google_claims(config, code, verifier):
 
 
 @router.get("/auth/google/callback")
-def callback(request: Request, code: str = "", state: str = "", error: str = ""):
+def callback(request: Request, tasks: BackgroundTasks, code: str = "", state: str = "", error: str = ""):
     config, db = request.app.state.config, request.app.state.db
     verifier = request.cookies.get(cookie_key(config))
     result = RedirectResponse("/login?google=failed", status_code=303)
     result.delete_cookie(cookie_key(config), secure=config.secure, httponly=True, path="/")
-    if not verifier or not state or not status(request)["available"]:
+    if (not verifier or not re.fullmatch(r"[A-Za-z0-9_-]{64}", verifier)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{43}", state) or not status(request)["available"]):
         return result
     attempt = db.oauth_states.find_one_and_delete({"_id": digest(state), "verifierHash": digest(verifier),
                                                     "expiresAt": {"$gt": now()}})
-    if not attempt or error or not code:
+    if not attempt or error or not code or len(code) > 4096:
         return result
     try:
         claims = google_claims(config, code, verifier)
@@ -123,32 +126,34 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
         if not token or digest(token) != linking["sessionId"] or existing:
             return result
         try:
-            signed_in, _, _ = session_user(request)
+            signed_in, _, session = session_user(request)
             if signed_in["_id"] != linking["userId"]:
                 return result
             changed = db.users.find_one_and_update(
                 {"_id": linking["userId"], "authVersion": linking["authVersion"],
-                 "email": email, "recovery": {"$exists": False}, "googleSubject": {"$exists": False}},
-                {"$set": {"googleSubject": subject}, "$inc": {"authVersion": 1}},
+                 "email": email, "recovery": {"$exists": False}, "googleSubject": {"$exists": False}, **ENABLED_ACCOUNT},
+                {"$set": {"googleSubject": subject, "emailVerifiedAt": now()}, "$inc": {"authVersion": 1}},
                 return_document=ReturnDocument.AFTER)
         except (HTTPException, DuplicateKeyError):
             return result
         if changed:
-            issue_session(request, result, changed)
+            issue_session(request, result, changed, verified=session.get("mfaVerified", False),
+                          primary_at=session.get("primaryAt"))
+            tasks.add_task(account_mail.notify, config, changed["email"], "A Google sign-in was linked to your SignSpeakPK account.")
             result.headers["Location"] = "/app/profile?google=linked"
         return result
     if not existing:
         name = str(claims.get("name") or "Google user").strip()[:100] or "Google user"
-        existing = new_user(name, email, None, googleSubject=subject)
+        existing = new_user(name, email, None, googleSubject=subject, emailVerifiedAt=now())
         try:
             db.users.insert_one(existing)
         except DuplicateKeyError:
             result.headers["Location"] = "/login?google=collision"
             return result
-    if existing.get("recovery") or "suspendedAt" in existing:
+    if existing.get("recovery") or "suspendedAt" in existing or "deactivatedAt" in existing:
         return result
     try:
-        sign_in(request, result, existing)
+        sign_in(request, result, existing, method="google")
     except HTTPException as error:
         if error.status_code != 401:
             raise
@@ -163,10 +168,11 @@ def onboard(data: Onboarding, request: Request, response: Response, auth=Depends
     user, _, _ = auth
     updated = db.users.find_one_and_update(
         {"_id": user["_id"], "authVersion": user["authVersion"], "profile": None,
-         "googleSubject": {"$exists": True}, "recovery": {"$exists": False}},
+         "googleSubject": {"$exists": True}, "recovery": {"$exists": False}, **ENABLED_ACCOUNT},
         {"$set": {"profile": data.profile}, "$inc": {"authVersion": 1}},
         return_document=ReturnDocument.AFTER)
     if not updated:
         raise HTTPException(409, "Onboarding is already complete or unavailable.")
-    return issue_session(request, response, updated)
+    return issue_session(request, response, updated, verified=auth[2].get("mfaVerified", False),
+                         primary_at=auth[2].get("primaryAt"))
 

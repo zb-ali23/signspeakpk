@@ -52,13 +52,13 @@ export default function ChangePassword() {
 
   return (
     <div className="stack" style={{ gap: 20, maxWidth: 560 }}>
-      <div className="page-head"><div><h1>{t("changePassword")}</h1><p>{t("Use at least 8 characters with letters and a number.")}</p></div></div>
+      <div className="page-head"><div><h1>{t("changePassword")}</h1><p>{t("Use 15 to 128 characters. A long passphrase works well.")}</p></div></div>
       {forced && <Alert type="warning" title={t("Set a new password")}>{t("Your administrator issued a temporary password. Choose a new password to continue using SignSpeakPK.")}</Alert>}
       {failure && <Alert type="error">{failure}</Alert>}
       <form className="card" onSubmit={submit} noValidate>
         <PasswordInput label={t(forced ? "Temporary password" : "currentPassword")} leadingIcon={LockKeyhole} autoComplete="current-password" value={form.current} onChange={set("current")} error={msg(errors.current)} />
         <PasswordInput label={t("newPassword")} leadingIcon={LockKeyhole} autoComplete="new-password" value={form.next} onChange={set("next")} error={msg(errors.next)} />
-        {form.next && <div className="meter" style={{ margin: "-6px 0 14px" }} aria-label={`Password strength ${strength} of 4`}><span style={{ width: `${(strength / 4) * 100}%`, background: strength < 2 ? "var(--red)" : strength < 3 ? "var(--amber)" : "var(--green)" }} /></div>}
+        {form.next && <div className="meter" style={{ margin: "-6px 0 14px" }} aria-label={`${t("Password strength")} ${strength}/4`}><span style={{ width: `${(strength / 4) * 100}%`, background: strength < 2 ? "var(--red)" : strength < 3 ? "var(--amber)" : "var(--green)" }} /></div>}
         <PasswordInput label={t("confirmPassword")} leadingIcon={LockKeyhole} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} error={msg(errors.confirm)} />
         <div className="row-between">
           {!forced && <Link to="/app/profile" className="btn btn-secondary"><ArrowLeft size={16} className="flip-rtl" aria-hidden="true" />{t("profile")}</Link>}

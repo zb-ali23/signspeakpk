@@ -9,13 +9,11 @@
   display: grid;
   gap: 16px;
   container: recognition / inline-size;
-  font-size: 0.9375rem;
 }
 
 .recognition-heading h1 {
   margin: 0 0 3px;
   color: var(--recognition-ink);
-  font-size: clamp(1.625rem, 2.8cqi, 1.875rem);
 }
 
 .recognition-heading p {
@@ -52,7 +50,6 @@
 
 .recognition-mode .label {
   color: var(--recognition-ink);
-  font-size: 0.9375rem;
 }
 
 .recognition-page .segmented {
@@ -63,11 +60,10 @@
 .recognition-page .segmented button {
   min-block-size: 40px;
   padding-inline: clamp(8px, 1vw, 14px);
-  font-size: 0.875rem;
 }
 
 .recognition-page .segmented button[aria-pressed="true"] {
-  background: var(--blue);
+  --segment-fill: var(--blue);
   color: white;
 }
 
@@ -117,12 +113,16 @@
   gap: 3px;
   margin-block-start: 8px;
   color: #dce6ee;
-  line-height: 1.45;
+  font-size: var(--type-description);
+  font-weight: var(--type-normal);
+  line-height: var(--type-leading-body);
 }
 
 .recognition-preview-message strong {
   color: white;
-  font-size: 1.125rem;
+  font-size: var(--type-header);
+  font-weight: var(--type-semibold);
+  line-height: var(--type-leading-title);
 }
 
 .recognition-latest {
@@ -139,7 +139,9 @@
   justify-content: space-between;
   gap: 5px 10px;
   min-block-size: 24px;
-  font-size: 0.875rem;
+  font-size: var(--type-description);
+  font-weight: var(--type-normal);
+  line-height: var(--type-leading-body);
 }
 
 .recognition-latest-top > span:first-child {
@@ -150,7 +152,7 @@
 
 .recognition-latest-top svg,
 .recognition-translation-head svg { color: var(--blue); }
-.recognition-latest-top .big-sign { font-size: 1rem; }
+.recognition-latest-top .big-sign { font-size: var(--type-label); font-weight: var(--type-semibold); }
 .recognition-latest-details { margin-block-start: 6px; }
 
 .recognition-camera-buttons,
@@ -165,7 +167,6 @@
 .recognition-page :is(.recognition-camera-buttons, .recognition-output-actions) .btn {
   min-block-size: 42px;
   padding: 5px 8px;
-  line-height: 1.35;
 }
 
 .recognition-page :is(.camera-options, .session-log) summary {
@@ -192,7 +193,7 @@
 
 .recognition-page .session-log { padding-block: 6px; }
 .recognition-page .session-log[open] { padding-block-end: 16px; }
-.recognition-page .session-log summary { font-size: 1.125rem; }
+
 .recognition-page .session-log summary svg { margin-inline-end: 0; }
 
 .recognition-translation-head {
@@ -209,7 +210,6 @@
   gap: 9px;
   margin: 0;
   color: var(--recognition-ink);
-  font-size: 1.1875rem;
 }
 
 .recognition-output { display: grid; gap: 12px; }
@@ -221,7 +221,6 @@
   gap: 8px;
   margin: 0 0 8px;
   color: var(--recognition-ink);
-  font-size: 1rem;
 }
 
 .recognition-signs,

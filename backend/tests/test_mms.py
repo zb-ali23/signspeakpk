@@ -1,4 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
+import os
+from queue import Queue
 from types import SimpleNamespace
 from threading import Event
 import sys
@@ -62,6 +65,45 @@ def test_mms_coalesces_duplicates_and_limits_queue(monkeypatch):
     assert len(calls) == 1
 
 
+def test_mms_purge_prevents_a_running_job_from_repopulating_session_cache(monkeypatch):
+    running, release = Event(), Event()
+    service = MmsSpeech()
+
+    def infer(*args):
+        running.set()
+        assert release.wait(3)
+        return b"audio"
+
+    monkeypatch.setattr(service, "_infer", infer)
+    try:
+        service._cache[("different-session", "en", 1, b"fixture")] = (float("inf"), b"unrelated")
+        with ThreadPoolExecutor(max_workers=1) as callers:
+            job = callers.submit(service.synthesize, "Hello.", "en", 1, "revoked-session")
+            try:
+                assert running.wait(2)
+                service.forget_session("revoked-session")
+            finally:
+                release.set()
+            assert job.result() == b"audio"
+        assert [key[0] for key in service._cache] == ["different-session"]
+    finally:
+        service.close()
+
+
+def test_mms_worker_accepts_warmup_and_rejects_malformed_audio(monkeypatch):
+    service = MmsSpeech()
+    responses = Queue()
+    monkeypatch.setattr(service, "_connect", lambda: (SimpleNamespace(stdin=StringIO()), responses))
+    try:
+        responses.put('{"status":"ok"}')
+        assert service._infer(None, "en", 1) == b""
+        responses.put('{"status":"ok","audio":[]}')
+        with pytest.raises(ProviderUnavailable):
+            service._infer("Hello.", "en", 1)
+    finally:
+        service.close()
+
+
 def test_urdu_boundary_pauses_preserve_words():
     assert speech_chunks("سلام۔ پانی کہاں ہے؟ خدا حافظ۔") == [
         ("سلام", 0.26), ("پانی کہاں ہے", 0.30), ("خدا حافظ", 0.0),
@@ -114,6 +156,7 @@ def test_decoder_execution_failure_uses_torch_and_disables_acceleration(monkeypa
     assert selected.compiled is None
 
 
+@pytest.mark.skipif(not os.getenv("SSP_TEST_MONGO_URI"), reason="Requires MongoDB workflow transaction.")
 def test_mms_route_offline_consent_private_cache_and_provider_recovery(database, monkeypatch):
     service = MmsSpeech()
     attempts = []

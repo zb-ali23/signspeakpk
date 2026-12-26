@@ -19,7 +19,7 @@ function systemPrefersReducedMotion() {
   return window.matchMedia(MOTION_QUERY).matches;
 }
 
-export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, compact = false, loading = false, workspace = false, idleHint = "Translate your message to start playback." }) {
+export default function PslAvatarViewer({ items = NO_ITEMS, localClips, connected = false, compact = false, loading = false, workspace = false, idleHint = "Translate your message to start playback." }) {
   const { settings, t } = useSettings();
   const systemReducedMotion = useSyncExternalStore(subscribeToMotionPreference, systemPrefersReducedMotion);
   const reducedMotion = settings.reducedMotion || systemReducedMotion;
@@ -34,8 +34,7 @@ export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, c
   const [fullscreen, setFullscreen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const panel = useRef(null);
-  const steps = useMemo(() => items.flatMap((item) => item.kind === "fingerspell" ?
-    item.letters.map((letter) => ({ ...letter, text: letter.letter })) : [item]), [items]);
+  const steps = useMemo(() => playbackSteps(items, localClips), [items, localClips]);
   const current = demo ? DEMO : steps[index];
   const playable = steps.some((step) => step.clipUrl);
   const hasClip = Boolean(current?.clipUrl);
@@ -181,5 +180,25 @@ export default function PslAvatarViewer({ items = NO_ITEMS, connected = false, c
       </div>}
     </div>
   );
+}
+
+export function playbackSteps(items, localClips) {
+  const steps = [];
+  if (!Array.isArray(items)) return steps;
+  for (const item of items.slice(0, 1000)) {
+    const fingerspell = item?.kind === "fingerspell";
+    const parts = fingerspell ? item.letters : [item];
+    if (!Array.isArray(parts)) continue;
+    for (const part of parts.slice(0, 1000 - steps.length)) {
+      const text = fingerspell ? part?.letter : part?.text;
+      if (typeof text !== "string") continue;
+      const url = part.clipUrl;
+      const allowed = typeof url === "string" && (/^\/avatar\/clips\/[A-Za-z0-9_-]+\.json$/.test(url)
+        || (import.meta.env.DEV && url.startsWith("blob:") && localClips?.includes(url)));
+      steps.push({ text, clipUrl: allowed ? url : undefined });
+    }
+    if (steps.length >= 1000) break;
+  }
+  return steps;
 }
 

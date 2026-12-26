@@ -13,7 +13,7 @@ export default function ForgotPassword() {
       <li>{t("Ask them to send a reset link to your registered email address.")}</li>
       <li>{t("Open the link within 30 minutes and choose a new password.")}</li>
     </ol>
-    {supportEmail && !validateEmail(supportEmail) && <a className="btn btn-primary" href={`mailto:${supportEmail}`}><Mail size={18} aria-hidden="true" />{t("Email support")}</a>}
+    {supportEmail && !validateEmail(supportEmail) && <a className="btn btn-primary" href={`mailto:${encodeURIComponent(supportEmail).replace("%40", "@")}`}><Mail size={18} aria-hidden="true" />{t("Email support")}</a>}
     <p className="muted">{t("If you sign in with Google, use Google to recover access to your account.")}</p>
     <Link to="/login" className="btn btn-secondary btn-block">
       <ArrowLeft size={16} className="flip-rtl" aria-hidden="true" />{t("Back to sign in")}

@@ -5,18 +5,18 @@ from mongomock import MongoClient
 
 from backend.app import create_app
 from backend.core import Config, now
+from test_workflows import register
 
 ORIGIN = "http://localhost:5173"
 PASSWORD = "Passphrase for testing 1"
-ACCOUNT = dict(name="Test Account", email=" Test@Example.org ", password=PASSWORD,
+ACCOUNT = dict(name="Test Account", password=PASSWORD,
                confirmation=PASSWORD, communicationProfile="deaf")
 
 
 def test_cookie_identity():
     app = create_app(Config(environment="development", origin=ORIGIN), MongoClient().test)
     with TestClient(app, headers={"Origin": ORIGIN}) as client:
-        assert client.post("/api/auth/register", json=ACCOUNT).status_code == 201
-        assert client.post("/api/auth/register", json=ACCOUNT).status_code == 409
+        assert register(client, " Test@Example.org ", **ACCOUNT).status_code == 201
         login = client.post("/api/auth/login", json=dict(email="test@example.org", password=PASSWORD))
         assert login.status_code == 200
         assert "HttpOnly" in login.headers["Set-Cookie"]
@@ -35,7 +35,7 @@ def test_remember_me_extends_session_window():
                     absolute_seconds=43200, remember_seconds=2592000)
     app = create_app(config, MongoClient().test)
     with TestClient(app, headers={"Origin": ORIGIN}) as client:
-        assert client.post("/api/auth/register", json=ACCOUNT).status_code == 201
+        assert register(client, " Test@Example.org ", **ACCOUNT).status_code == 201
         before = now().replace(tzinfo=None)
         login = client.post("/api/auth/login", json=dict(
             email="test@example.org", password=PASSWORD, remember=True))
@@ -58,7 +58,7 @@ def test_default_session_still_idles_out():
                     absolute_seconds=43200, remember_seconds=2592000)
     app = create_app(config, MongoClient().test)
     with TestClient(app, headers={"Origin": ORIGIN}) as client:
-        assert client.post("/api/auth/register", json=ACCOUNT).status_code == 201
+        assert register(client, " Test@Example.org ", **ACCOUNT).status_code == 201
         login = client.post("/api/auth/login", json=dict(
             email="test@example.org", password=PASSWORD))
         assert login.status_code == 200

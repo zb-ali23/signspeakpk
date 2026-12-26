@@ -1,6 +1,8 @@
 import json
 import os
 import re
+from threading import BoundedSemaphore
+from time import monotonic
 from typing import Literal, Protocol
 from xml.sax.saxutils import escape, quoteattr
 
@@ -22,6 +24,36 @@ class ProviderRateLimited(ProviderUnavailable):
         except (TypeError, ValueError):
             seconds = 30
         self.retry_seconds = max(1, min(seconds, 86400))
+
+
+MAX_JSON_BYTES = 128 * 1024
+MAX_SPEECH_BYTES = 8 * 1024 * 1024
+provider_slots = BoundedSemaphore(4)
+
+
+def provider_post(url, *, headers, timeout, maximum, **body):
+    if not provider_slots.acquire(blocking=False):
+        raise ProviderRateLimited(2)
+    deadline = monotonic() + timeout
+    try:
+        with httpx.stream("POST", url, headers={**headers, "Accept-Encoding": "identity"},
+                          timeout=timeout, follow_redirects=False, **body) as response:
+            if response.status_code == 429:
+                raise ProviderRateLimited(response.headers.get("Retry-After"))
+            response.raise_for_status()
+            size = response.headers.get("Content-Length")
+            if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                raise ProviderUnavailable
+            if size is not None and (not size.isascii() or not size.isdecimal() or len(size) > 10 or int(size) > maximum):
+                raise ProviderUnavailable
+            content = bytearray()
+            for chunk in response.iter_raw():
+                if monotonic() >= deadline or len(content) + len(chunk) > maximum:
+                    raise ProviderUnavailable
+                content.extend(chunk)
+            return bytes(content), response.headers
+    finally:
+        provider_slots.release()
 
 
 MEANING_INSTRUCTIONS = (
@@ -93,10 +125,9 @@ class OpenAISentence(GroundedSentence):
         }
         for attempt in range(2):
             try:
-                response = httpx.post("https://api.openai.com/v1/responses", json=payload,
-                                      headers={"Authorization": "Bearer " + self.key}, timeout=5)
-                response.raise_for_status()
-                data = response.json()
+                body, _ = provider_post("https://api.openai.com/v1/responses", json=payload,
+                                        headers={"Authorization": "Bearer " + self.key}, timeout=5, maximum=MAX_JSON_BYTES)
+                data = json.loads(body)
                 if data["status"] != "completed":
                     return None
                 chunks = [part["text"] for item in data["output"] if item["type"] == "message"
@@ -136,12 +167,9 @@ class GroqSentence(GroundedSentence):
             }},
         }
         try:
-            response = httpx.post("https://api.groq.com/openai/v1/chat/completions", json=payload,
-                                  headers={"Authorization": "Bearer " + self.key}, timeout=8)
-            if response.status_code == 429:
-                raise ProviderRateLimited(response.headers.get("Retry-After"))
-            response.raise_for_status()
-            choice = response.json()["choices"][0]
+            body, _ = provider_post("https://api.groq.com/openai/v1/chat/completions", json=payload,
+                                    headers={"Authorization": "Bearer " + self.key}, timeout=8, maximum=MAX_JSON_BYTES)
+            choice = json.loads(body)["choices"][0]
             content = choice["message"].get("content")
             if choice["finish_reason"] != "stop" or not content:
                 return None
@@ -180,10 +208,10 @@ class AzureSpeech:
         headers = {"Ocp-Apim-Subscription-Key": self.key, "Content-Type": "application/ssml+xml",
                    "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "SignSpeakPK"}
         try:
-            response = httpx.post(url, headers=headers, content=ssml.encode(), timeout=8)
-            response.raise_for_status()
-            if response.content and response.headers.get("Content-Type", "").startswith("audio/"):
-                return response.content
+            audio, response_headers = provider_post(url, headers=headers, content=ssml.encode(),
+                                                    timeout=8, maximum=MAX_SPEECH_BYTES)
+            if audio and response_headers.get("Content-Type", "").startswith("audio/"):
+                return audio
         except httpx.HTTPError:
             pass
         raise ProviderUnavailable

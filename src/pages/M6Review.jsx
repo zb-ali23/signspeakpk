@@ -43,6 +43,7 @@ export default function M6Review() {
   const items = useMemo(() => matches.map(item => item.kind === "sign" ? {
     ...item, clipUrl: clipUrls[item.signId + ".json"],
   } : item), [matches, clipUrls]);
+  const localClips = useMemo(() => Object.values(clipUrls), [clipUrls]);
 
   const missing = [...new Set(items.filter(item => item.kind === "sign" && !item.clipUrl).map(item => item.text))];
 
@@ -100,7 +101,7 @@ export default function M6Review() {
         <SignSequence items={items} />
         {missing.length > 0 &&
           <p role="status" className="muted">{t("Missing local clips:")} <bdi>{missing.join(", ")}</bdi></p>}
-        <PslAvatarViewer items={items} connected={items.length > 0} compact />
+        <PslAvatarViewer items={items} localClips={localClips} connected={items.length > 0} compact />
       </section>
     </div>
   </div>;

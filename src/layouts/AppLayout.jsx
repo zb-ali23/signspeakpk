@@ -1,10 +1,10 @@
 import { useToast } from "../contexts/ToastContext.jsx";
-import { Suspense, useEffect, useRef, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Sidebar, { NAV } from "../components/Sidebar.jsx";
 import Navbar from "../components/Navbar.jsx";
 import DevBanner from "../components/DevBanner.jsx";
-import { PageLoader } from "../components/Feedback.jsx";
+import RouteOutlet from "../routes/RouteOutlet.jsx";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import "../styles/dashboard.css";
@@ -81,10 +81,8 @@ export default function AppLayout() {
         <div className="main">
           <Navbar onMenu={openDrawer} menuOpen={open} workspaceTitle={title}
             sidebarCollapsed={collapsed} onSidebarToggle={() => setCollapsed(value => !value)} onLogout={doLogout} />
-          <main id="main" className={`content${recognition ? " recognition-content" : signTranslation || videoCall ? " text-sign-content" : history ? " history-content" : supportingPage ? " workspace-content" : ""}`} ref={main} tabIndex={-1} aria-label={title}>
-            <Suspense fallback={<PageLoader label={t("loading")} />}>
-              <Outlet />
-            </Suspense>
+          <main id="main" data-route-outlet className={`content${recognition ? " recognition-content" : signTranslation || videoCall ? " text-sign-content" : history ? " history-content" : supportingPage ? " workspace-content" : ""}`} ref={main} tabIndex={-1} aria-label={title}>
+            <RouteOutlet />
           </main>
         </div>
       </div>

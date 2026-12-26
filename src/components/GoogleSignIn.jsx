@@ -5,6 +5,7 @@ import { Alert } from "./Feedback.jsx";
 import { PasswordInput } from "./FormControls.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import googleButton from "../assets/google-signin.svg";
+import { googleAuthorizationUrl, googleRegisteredOrigin } from "../utils/navigation.js";
 
 export default function GoogleSignIn({ link = false, linked = false, separator = "Or use email" }) {
   const { t } = useSettings();
@@ -13,7 +14,8 @@ export default function GoogleSignIn({ link = false, linked = false, separator =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const status = new URLSearchParams(window.location.search).get("google");
-  const { available, origin } = configuration ?? {};
+  const origin = googleRegisteredOrigin(configuration?.origin);
+  const available = Boolean(configuration?.available && origin);
   const differentOrigin = Boolean(origin && origin !== window.location.origin);
 
   useEffect(() => {
@@ -28,10 +30,14 @@ export default function GoogleSignIn({ link = false, linked = false, separator =
       const result = await request(link ? "/auth/google/link" : "/auth/google/start", {
         method: "POST", body: link ? { password } : undefined,
       });
-      window.location.assign(result.url);
+      const target = googleAuthorizationUrl(result.url, origin);
+      if (!target) throw new Error("googleFailed");
+      window.location.assign(target);
     } catch (err) {
       setError(t(err.message));
       setBusy(false);
+    } finally {
+      setPassword("");
     }
   }
 

@@ -8,6 +8,7 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import { validateEmail } from "../utils/validation.js";
 import { authService } from "../services/authService.js";
+import { safeReturnPath } from "../utils/navigation.js";
 
 export default function Login() {
   const { login, sessionNotice } = useAuth();
@@ -34,7 +35,7 @@ export default function Login() {
     setBusy(true);
     try {
       const user = await login(email, password, remember);
-      nav(user.mustChangePassword ? "/app/change-password" : loc.state?.from || "/app", { replace: true });
+      nav(user.mustChangePassword ? "/app/change-password" : safeReturnPath(loc.state?.from), { replace: true });
     } catch (err) {
       // One general message that does not reveal which field was wrong (SRS FR 02).
       if (err.code === "locked") setFormError(t("locked"));
@@ -42,6 +43,7 @@ export default function Login() {
       else if (["network", "timeout", "not_configured"].includes(err.code) || err.status >= 500) setFormError(t("signInUnavailable"));
       else setFormError(t(err.message));
     } finally {
+      setPassword("");
       setBusy(false);
     }
   };

@@ -1,31 +1,38 @@
 from datetime import timedelta
-from email.message import EmailMessage
 from getpass import getpass
 import re
 from secrets import token_urlsafe
-import smtplib
-import ssl
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import StringConstraints
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from pydantic import StringConstraints, field_validator
 from pymongo import ReadPreference, ReturnDocument
 
+from . import account_mail, password_policy, security_audit
 from .avatar import ROOT as AVATAR_ROOT, usable
-from .core import Config, check_origin, create_indexes, db_client, digest, dummy_hash, hasher, now, state, verify_password
-from .identity import Credentials, NewPassword, Password, Payload, administrator, public_user, throttle, throttle_key
+from .core import ENABLED_ACCOUNT, Config, check_origin, create_indexes, db_client, digest, dummy_hash, hasher, now, state, verify_password
+from .identity import (Credentials, LinkToken, NewPassword, Password, Payload, RecordId, administrator,
+                       public_user, session_user, throttle, throttle_key)
 
 router = APIRouter()
 Search = Annotated[str, Query(max_length=100)]
 Offset = Annotated[int, Query(ge=0, le=100000)]
 Limit = Annotated[int, Query(ge=1, le=100)]
-ACTIVE_ADMIN = {"role": "admin", "suspendedAt": {"$exists": False}, "recovery": {"$exists": False},
-                "profile": {"$ne": None}, "passwordHash": {"$type": "string"}}
+PRIVILEGED_ACCOUNT = {**ENABLED_ACCOUNT, "recovery": {"$exists": False}, "profile": {"$in": ["deaf", "hearing"]},
+                      "passwordHash": {"$type": "string"}, "mfa.secret": {"$type": "string"}}
+ACTIVE_ADMIN = {"role": "admin", **PRIVILEGED_ACCOUNT}
 
 
 class Confirmation(Payload):
     adminPassword: Password
     confirm: Literal[True]
+
+    @field_validator("confirm", mode="before")
+    @classmethod
+    def confirmed(cls, value):
+        if value is not True:
+            raise ValueError("Confirmation is required.")
+        return value
 
 
 class Role(Confirmation):
@@ -36,14 +43,17 @@ class AccountStatus(Confirmation):
     suspended: bool
 
 
+class Activation(Confirmation):
+    deactivated: bool
+
+
+class DeleteAccount(Confirmation):
+    confirmEmail: Annotated[str, StringConstraints(min_length=1, max_length=254)]
+
+
 class PasswordReset(Payload):
-    token: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{43}$")]
+    token: LinkToken
     newPassword: NewPassword
-
-
-def audit(db, actor, target, action, session, result="ok"):
-    db.audit.insert_one({"actor": actor["_id"], "target": target, "action": action,
-                         "createdAt": now(), "result": result}, session=session)
 
 
 def search_accounts(value):
@@ -57,12 +67,14 @@ def overview(request: Request, actor=Depends(administrator)):
     throttle(request, actor["_id"], 120, 60, "admin-read")
     db.command("ping")
     total = db.users.count_documents({})
-    suspended = db.users.count_documents({"suspendedAt": {"$exists": True}})
+    suspended = db.users.count_documents({"suspendedAt": {"$exists": True}, "deactivatedAt": {"$exists": False}})
+    deactivated = db.users.count_documents({"deactivatedAt": {"$exists": True}})
     sentence = request.app.state.sentence_service
     speech = request.app.state.speech_service
     local = request.app.state.speech_provider == "mms"
     return {
-        "users": {"total": total, "active": total - suspended, "suspended": suspended,
+        "users": {"total": total, "active": total - suspended - deactivated, "suspended": suspended,
+                  "deactivated": deactivated,
                   "admins": db.users.count_documents(ACTIVE_ADMIN)},
         "health": {"api": "ok", "database": "ok"},
         "modules": {
@@ -79,24 +91,28 @@ def overview(request: Request, actor=Depends(administrator)):
 
 @router.get("/admin/users")
 def users(request: Request, q: Search = "", role: Literal["user", "admin"] | None = None,
-          status: Literal["active", "suspended"] | None = None, offset: Offset = 0, limit: Limit = 25,
+          status: Literal["active", "suspended", "deactivated"] | None = None, offset: Offset = 0, limit: Limit = 25,
           actor=Depends(administrator)):
     _, db = state(request)
     throttle(request, actor["_id"], 120, 60, "admin-read")
     query = search_accounts(q) if q.strip() else {}
     if role:
         query["role"] = role
-    if status:
-        query["suspendedAt"] = {"$exists": status == "suspended"}
+    if status == "active":
+        query.update(ENABLED_ACCOUNT)
+    elif status == "suspended":
+        query.update({"suspendedAt": {"$exists": True}, "deactivatedAt": {"$exists": False}})
+    elif status == "deactivated":
+        query["deactivatedAt"] = {"$exists": True}
     rows = db.users.find(query).sort([("createdAt", -1), ("_id", -1)]).skip(offset).limit(limit)
     return {"items": [{**public_user(row), "lastLoginAt": row.get("lastLoginAt"),
-                       "suspended": "suspendedAt" in row} for row in rows],
+                       "suspended": "suspendedAt" in row, "deactivated": "deactivatedAt" in row} for row in rows],
             "total": db.users.count_documents(query)}
 
 
 @router.get("/admin/audit")
 def audit_log(request: Request, q: Search = "", offset: Offset = 0, limit: Limit = 25, actor=Depends(administrator)):
-    _, db = state(request)
+    config, db = state(request)
     throttle(request, actor["_id"], 120, 60, "admin-read")
     query = {}
     if q.strip():
@@ -106,10 +122,9 @@ def audit_log(request: Request, q: Search = "", offset: Offset = 0, limit: Limit
             user = db.users.find_one({"email": q.strip().casefold()}, {"_id": 1})
             if user:
                 query["$or"].extend([{"actor": user["_id"]}, {"target": user["_id"]}])
-    rows = db.audit.find(query, {"actor": 1, "target": 1, "action": 1, "createdAt": 1, "result": 1})
+    rows = db.audit.find(query, {"actor": 1, "target": 1, "action": 1, "createdAt": 1, "result": 1, "seal": 1})
     rows = rows.sort([("createdAt", -1), ("_id", -1)]).skip(offset).limit(limit)
-    return {"items": [{"id": str(row["_id"]), "time": row["createdAt"],
-                       **{key: row[key] for key in ("actor", "target", "action", "result")}} for row in rows],
+    return {"items": [security_audit.view_record(config, row) for row in rows],
             "total": db.audit.count_documents(query)}
 
 
@@ -125,14 +140,15 @@ def retain_admin(db, user, session):
 
 
 def invalidate_sessions(db, user, session, *, fields=None, unset=None):
-    change = {"$inc": {"authVersion": 1}, "$unset": {"passwordReset": "", **(unset or {})}}
+    change = {"$inc": {"authVersion": 1}, "$unset": {"passwordReset": "", "mfaGrant": "", **(unset or {})}}
     if fields:
         change["$set"] = fields
     db.users.update_one({"_id": user["_id"]}, change, session=session)
     db.sessions.delete_many({"userId": user["_id"], "authVersion": {"$lte": user["authVersion"]}}, session=session)
+    db.mfa_enrollments.delete_many({"userId": user["_id"]}, session=session)
 
 
-def admin_mutation(request, actor, target, proof, operation):
+def admin_mutation(request, actor, target, proof, operation, tasks):
     config, db = state(request)
     throttle(request, actor["_id"], 30, 60, "admin-write")
     failures = db.login_attempts.find_one({
@@ -142,8 +158,10 @@ def admin_mutation(request, actor, target, proof, operation):
         raise HTTPException(429, "Too many failed reauthentication attempts. Try again later.")
     encoded = actor.get("passwordHash")
     if not verify_password(encoded or dummy_hash, proof.adminPassword) or not encoded:
-        throttle(request, actor["_id"], config.login_limit, config.login_window_seconds, "admin-reauth")
+        if throttle(request, actor["_id"], config.login_limit, config.login_window_seconds, "admin-reauth") == config.login_limit:
+            security_audit.suspicious_access(config, db, actor["_id"], "repeated administrator reauthentication failures")
         raise HTTPException(401, "Invalid administrator password.")
+    session_user(request)
 
     def transaction(session):
         lock_admin(db, session)
@@ -156,113 +174,164 @@ def admin_mutation(request, actor, target, proof, operation):
         return operation(session, user)
 
     with db.client.start_session() as session:
-        return session.with_transaction(transaction, read_preference=ReadPreference.PRIMARY)
+        outcome = session.with_transaction(transaction, read_preference=ReadPreference.PRIMARY)
+    if outcome is not None:
+        security_audit.event("privileged_change_committed")
+        tasks.add_task(security_audit.signal_alert, config, db, "privileged_change")
+    return outcome
 
 
 @router.put("/admin/users/{target}/role")
-def change_role(target: str, data: Role, request: Request, actor=Depends(administrator)):
-    _, db = state(request)
+def change_role(target: RecordId, data: Role, request: Request, tasks: BackgroundTasks, actor=Depends(administrator)):
+    config, db = state(request)
 
     def operation(session, user):
         if user["role"] == data.role:
-            return {"ok": True}
+            return None
         if data.role == "user":
             retain_admin(db, user, session)
-        elif not user.get("profile") or not user.get("passwordHash") or user.get("recovery") or "suspendedAt" in user:
-            raise HTTPException(409, "An administrator needs an active, completed account with a password.")
+        elif not db.users.find_one({"_id": target, **PRIVILEGED_ACCOUNT}, {"_id": 1}, session=session):
+            raise HTTPException(409, "Promotion requires an active, completed account with a password and two-factor authentication.")
         invalidate_sessions(db, user, session, fields={"role": data.role})
-        audit(db, actor, target, "role changed to " + data.role, session)
-        return {"ok": True}
+        security_audit.audit(config, db, actor["_id"], target, "role changed to " + data.role, session)
+        return user["email"]
 
-    return admin_mutation(request, actor, target, data, operation)
+    recipient = admin_mutation(request, actor, target, data, operation, tasks)
+    if recipient:
+        tasks.add_task(account_mail.notify, config, recipient, "Your SignSpeakPK account permissions were changed.")
+    return {"ok": True}
 
 
 @router.patch("/admin/users/{target}/status")
-def account_status(target: str, data: AccountStatus, request: Request, actor=Depends(administrator)):
-    _, db = state(request)
+def account_status(target: RecordId, data: AccountStatus, request: Request, tasks: BackgroundTasks, actor=Depends(administrator)):
+    config, db = state(request)
 
     def operation(session, user):
         if data.suspended == ("suspendedAt" in user):
-            return {"ok": True}
+            return None
         if data.suspended:
             retain_admin(db, user, session)
             invalidate_sessions(db, user, session, fields={"suspendedAt": now()})
         else:
             invalidate_sessions(db, user, session, unset={"suspendedAt": ""})
-        audit(db, actor, target, "account suspended" if data.suspended else "account reactivated", session)
-        return {"ok": True}
+        security_audit.audit(config, db, actor["_id"], target, "account suspended" if data.suspended else "account reactivated", session)
+        return user["email"]
 
-    return admin_mutation(request, actor, target, data, operation)
+    recipient = admin_mutation(request, actor, target, data, operation, tasks)
+    if recipient:
+        tasks.add_task(account_mail.notify, config, recipient, "Your SignSpeakPK account status was changed.")
+    return {"ok": True}
+
+
+@router.patch("/admin/users/{target}/activation")
+def activation(target: RecordId, data: Activation, request: Request, tasks: BackgroundTasks, actor=Depends(administrator)):
+    config, db = state(request)
+
+    def operation(session, user):
+        if data.deactivated == ("deactivatedAt" in user):
+            return None
+        if data.deactivated:
+            retain_admin(db, user, session)
+            invalidate_sessions(db, user, session, fields={"deactivatedAt": now()})
+        else:
+            invalidate_sessions(db, user, session, unset={"deactivatedAt": ""})
+        security_audit.audit(config, db, actor["_id"], target,
+                             "account deactivated" if data.deactivated else "account deactivation lifted", session)
+        return user["email"]
+
+    recipient = admin_mutation(request, actor, target, data, operation, tasks)
+    if recipient:
+        tasks.add_task(account_mail.notify, config, recipient, "Your SignSpeakPK account activation status was changed.")
+    return {"ok": True}
+
+
+@router.delete("/admin/users/{target}")
+def delete_account(target: RecordId, data: DeleteAccount, request: Request, tasks: BackgroundTasks, actor=Depends(administrator)):
+    config, db = state(request)
+
+    def operation(session, user):
+        retain_admin(db, user, session)
+        if "deactivatedAt" not in user:
+            raise HTTPException(409, "Deactivate the account before deleting it.")
+        if data.confirmEmail.strip().casefold() != user["email"]:
+            raise HTTPException(422, "Enter the exact account email to confirm deletion.")
+        db.users.delete_one({"_id": target}, session=session)
+        for collection in (db.sessions, db.workflows, db.history, db.feedback, db.mfa_enrollments):
+            collection.delete_many({"userId": target}, session=session)
+        db.history_receipts.delete_many({"_id": re.compile("^" + re.escape(target + ":"))}, session=session)
+        db.oauth_states.delete_many({"link.userId": target}, session=session)
+        db.pending_registrations.delete_many({"account.email": user["email"]}, session=session)
+        security_audit.audit(config, db, actor["_id"], target, "account permanently deleted", session)
+        return user["email"]
+
+    recipient = admin_mutation(request, actor, target, data, operation, tasks)
+    tasks.add_task(account_mail.notify, config, recipient, "Your SignSpeakPK account was permanently deleted.")
+    return {"ok": True}
 
 
 @router.post("/admin/users/{target}/revoke-sessions")
-def revoke_sessions(target: str, data: Confirmation, request: Request, actor=Depends(administrator)):
-    _, db = state(request)
+def revoke_sessions(target: RecordId, data: Confirmation, request: Request, tasks: BackgroundTasks, actor=Depends(administrator)):
+    config, db = state(request)
 
     def operation(session, user):
         invalidate_sessions(db, user, session)
-        audit(db, actor, target, "sessions revoked", session)
-        return {"ok": True}
+        security_audit.audit(config, db, actor["_id"], target, "sessions revoked", session)
+        return user["email"]
 
-    return admin_mutation(request, actor, target, data, operation)
+    recipient = admin_mutation(request, actor, target, data, operation, tasks)
+    tasks.add_task(account_mail.notify, config, recipient, "Your SignSpeakPK sessions were signed out by an administrator.")
+    return {"ok": True}
 
 
 def deliver_reset_link(config, recipient, url):
-    if not config.reset_mail_configured:
-        raise OSError("Reset email is unavailable.")
-    message = EmailMessage()
-    message["From"] = config.smtp_from
-    message["To"] = recipient
-    message["Subject"] = "SignSpeakPK password reset"
-    message.set_content(f"Open this single-use link within 30 minutes to set a new password:\n\n{url}\n")
-    with smtplib.SMTP_SSL(config.smtp_host, config.smtp_port, timeout=10,
-                          context=ssl.create_default_context()) as mail:
-        if config.smtp_username:
-            mail.login(config.smtp_username, config.smtp_password)
-        mail.send_message(message)
+    account_mail.send(config, recipient, "SignSpeakPK password reset",
+                      f"Open this single-use link within 30 minutes to set a new password:\n\n{url}\n")
 
 
 @router.post("/admin/users/{target}/reset-link")
-def reset_link(target: str, data: Confirmation, request: Request, actor=Depends(administrator)):
+def reset_link(target: RecordId, data: Confirmation, request: Request, tasks: BackgroundTasks, actor=Depends(administrator)):
     config, db = state(request)
     throttle(request, target, 5, 1800, "reset-email")
     token = token_urlsafe(32)
     fingerprint = digest(token)
 
     def operation(session, user):
-        if not user.get("profile") or not user.get("passwordHash") or "suspendedAt" in user:
+        if not user.get("profile") or not user.get("passwordHash") or "suspendedAt" in user or "deactivatedAt" in user:
             raise HTTPException(409, "Reset links require an active password account.")
         retain_admin(db, user, session)
         db.users.update_one({"_id": target}, {"$set": {"passwordReset": {
             "hash": fingerprint, "expiresAt": now() + timedelta(minutes=30),
             "authVersion": user["authVersion"], "issuer": actor["_id"],
         }}}, session=session)
-        audit(db, actor, target, "reset link issued", session)
+        security_audit.audit(config, db, actor["_id"], target, "reset link issued", session)
         return user["email"]
 
-    recipient = admin_mutation(request, actor, target, data, operation)
+    recipient = admin_mutation(request, actor, target, data, operation, tasks)
     try:
         deliver_reset_link(config, recipient, config.origin + "/reset-password#" + token)
     except (OSError, ValueError):
         db.users.update_one({"_id": target, "passwordReset.hash": fingerprint},
                             {"$unset": {"passwordReset": ""}})
-        audit(db, actor, target, "reset email delivery", None, result="failed")
+        security_audit.audit(config, db, actor["_id"], target, "reset email delivery", result="failed")
         raise HTTPException(503, "Password reset email is unavailable.") from None
     return {"ok": True}
 
 
 @router.post("/auth/reset-password", dependencies=[Depends(check_origin)])
-def consume_reset(data: PasswordReset, request: Request):
+def consume_reset(data: PasswordReset, request: Request, tasks: BackgroundTasks):
     config, db = state(request)
     throttle(request, request.client.host, config.login_limit * 4, config.login_window_seconds, "reset-ip")
     fingerprint = digest(data.token)
     throttle(request, fingerprint, config.login_limit, config.login_window_seconds, "reset-link")
     query = {"passwordReset.hash": fingerprint, "passwordReset.expiresAt": {"$gt": now()},
-             "suspendedAt": {"$exists": False}}
+             **ENABLED_ACCOUNT}
     invalid = HTTPException(400, "The reset link is invalid or expired.")
     candidate = db.users.find_one(query)
     if not candidate or candidate["authVersion"] != candidate["passwordReset"]["authVersion"]:
         raise invalid
+    if candidate.get("passwordHash") and verify_password(candidate["passwordHash"], data.newPassword):
+        raise HTTPException(422, "Choose a different password.")
+    password_policy.check_compromised(data.newPassword)
     encoded = hasher.hash(data.newPassword)
 
     def transaction(session):
@@ -273,10 +342,12 @@ def consume_reset(data: PasswordReset, request: Request):
             raise invalid
         retain_admin(db, user, session)
         invalidate_sessions(db, user, session, fields={"passwordHash": encoded}, unset={"recovery": ""})
-        audit(db, {"_id": user["passwordReset"]["issuer"]}, user["_id"], "reset link redeemed", session)
+        security_audit.audit(config, db, user["passwordReset"]["issuer"], user["_id"], "reset link redeemed", session)
+        return user["email"]
 
     with db.client.start_session() as session:
-        session.with_transaction(transaction, read_preference=ReadPreference.PRIMARY)
+        recipient = session.with_transaction(transaction, read_preference=ReadPreference.PRIMARY)
+    tasks.add_task(account_mail.notify, config, recipient, "Your SignSpeakPK password was reset.")
     return {"ok": True}
 
 
@@ -293,12 +364,12 @@ def bootstrap():
             db.locks.update_one({"_id": "admin"}, {"$inc": {"version": 1}}, upsert=True, session=session)
             if db.users.find_one({"role": "admin"}, session=session):
                 raise SystemExit("An administrator already exists.")
-            user = db.users.find_one({"email": email, "recovery": {"$exists": False}}, session=session)
+            user = db.users.find_one({"email": email, "recovery": {"$exists": False},
+                                      "profile": {"$in": ["deaf", "hearing"]}, **ENABLED_ACCOUNT}, session=session)
             if not user or not user.get("passwordHash") or not verify_password(user["passwordHash"], password):
                 raise SystemExit("Invalid registered password account.")
-            db.users.update_one({"_id": user["_id"]}, {"$set": {"role": "admin"}, "$inc": {"authVersion": 1}},
-                                session=session)
-            audit(db, {"_id": "bootstrap"}, user["_id"], "first administrator provisioned", session)
+            invalidate_sessions(db, user, session, fields={"role": "admin"})
+            security_audit.audit(config, db, "bootstrap", user["_id"], "first administrator provisioned", session)
 
         with client.start_session() as session:
             session.with_transaction(transaction)

@@ -35,6 +35,7 @@ export default function VideoCall() {
   const [to, setTo] = useState("");
   const [toError, setToError] = useState("");
   const [requestingMedia, setRequestingMedia] = useState(false);
+  const mediaAction = useRef(null);
   const mediaPanel = useRef(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -57,6 +58,15 @@ export default function VideoCall() {
     if (expanded) mediaPanel.current?.scrollIntoView({ block: "start" });
   }, [expanded]);
 
+  useEffect(() => {
+    const reset = () => { mediaAction.current = null; setRequestingMedia(false); };
+    window.addEventListener("pagehide", reset);
+    return () => {
+      mediaAction.current = null;
+      window.removeEventListener("pagehide", reset);
+    };
+  }, []);
+
   const expandVideo = async () => {
     if (fullscreen) {
       await document.exitFullscreen().catch(() => {});
@@ -70,30 +80,39 @@ export default function VideoCall() {
     }
   };
 
-  const placeCall = async (e) => {
+  const requestMedia = async (action) => {
+    if (mediaAction.current) return;
+    const pending = {};
+    mediaAction.current = pending;
+    setRequestingMedia(true);
+    try { await action(); }
+    finally {
+      if (mediaAction.current === pending) {
+        mediaAction.current = null;
+        setRequestingMedia(false);
+      }
+    }
+  };
+
+  const cancelMedia = () => {
+    mediaAction.current = null;
+    call.cancelMediaRequest();
+    setRequestingMedia(false);
+  };
+
+  const placeCall = (e) => {
     e.preventDefault();
     const err = validateEmail(to);
     if (err) { setToError(t(err)); return; }
     setToError("");
-    setRequestingMedia(true);
-    try { await call.startCall(to.trim()); }
-    finally { setRequestingMedia(false); }
-  };
-
-  const preview = async () => {
-    if (call.hasLocalMedia) {
-      call.stopLocalMedia();
-      return;
-    }
-    setRequestingMedia(true);
-    try { await call.ensureLocal(); }
-    finally { setRequestingMedia(false); }
+    void requestMedia(() => call.startCall(to.trim()));
   };
 
   return (
     <div className="text-sign-page video-call-page">
       <header className="text-sign-heading">
         <h1>{t("Start a video call")}</h1>
+        <p>{t("callMediaNotice")}</p>
         <div className="row">
           {call.signalState !== "notConfigured" && <span role="status"><StateBadge tone={sTone}>{call.signalState === "connected" ? <Wifi size={14} aria-hidden="true" /> : <WifiOff size={14} aria-hidden="true" />} {t(sText)}</StateBadge></span>}
           <span role="status"><StateBadge tone={cTone}>{t(cText)}</StateBadge></span>
@@ -139,13 +158,16 @@ export default function VideoCall() {
                 {!connected && !localPreview && (
                   <div className="call-stage-message">
                     {inCall ? <UserRound size={42} aria-hidden="true" /> : <VideoOff size={42} aria-hidden="true" />}
-                    <strong>
+                    <strong role={requestingMedia ? "status" : undefined}>
                       {inCall ? (call.callState === "calling" ? <>{t("Calling")} <bdi>{to}</bdi></> : t("Connecting media")) :
                         t(requestingMedia ? "Starting camera..." : "Camera is off")}
                     </strong>
-                    {!inCall && !call.hasLocalMedia && (
-                      <button type="button" className="btn btn-primary" onClick={preview} disabled={requestingMedia}>
-                        <Video size={18} aria-hidden="true" />{t("Test camera")}
+                    {requestingMedia && !inCall && (
+                      <button type="button" className="btn btn-secondary" onClick={cancelMedia}>{t("Cancel camera and microphone request")}</button>
+                    )}
+                    {!requestingMedia && !inCall && !call.hasLocalMedia && (
+                      <button type="button" className="btn btn-primary" onClick={() => void requestMedia(call.ensureLocal)}>
+                        <Video size={18} aria-hidden="true" />{t("Test camera and microphone")}
                       </button>
                     )}
                   </div>
@@ -153,6 +175,7 @@ export default function VideoCall() {
               </div>
               <div className={inCall ? "call-self" : "call-local-preview"} hidden={!(inCall || localPreview)}>
                 <video ref={call.localVideo} playsInline muted aria-label={t("Your camera")} />
+                {localPreview && <span className="pill-dark" role="status">{t("Camera on")}</span>}
                 {inCall && <div>
                   <strong>{t("Your camera")}</strong>
                   <div className="muted">{t(call.camOn ? "Camera on" : "Camera off")}</div>
@@ -161,7 +184,7 @@ export default function VideoCall() {
             </div>
             {(call.hasLocalMedia || inCall) && <div className="call-controls">
               <VideoCallControls micOn={call.micOn} camOn={call.camOn} onMic={call.toggleMic} onCam={call.toggleCam} onEnd={call.hangup} canEnd={inCall} />
-              {!inCall && <button type="button" className="btn btn-secondary" onClick={preview}>{t("Stop preview")}</button>}
+              {!inCall && <button type="button" className="btn btn-secondary" onClick={call.stopLocalMedia}>{t("Stop preview")}</button>}
             </div>}
             <CallMicrophone localVideo={call.localVideo} active={call.hasLocalMedia} micOn={call.micOn} />
           </div>
@@ -179,6 +202,7 @@ export default function VideoCall() {
       <Modal open={call.callState === "incoming" && Boolean(call.incoming)} title={t("incomingCall")} onClose={call.reject}
         actions={<><button className="btn btn-danger" onClick={call.reject}>{t("reject")}</button><button className="btn btn-success" onClick={call.accept}><PhoneIncoming size={18} />{t("accept")}</button></>}>
         <p role="status" style={{ margin: 0 }}>{t("Caller")}: <strong><bdi>{participantName(call.incoming?.fromName) || participantName(call.incoming?.from) || t("A user")}</bdi></strong></p>
+        <p>{t("answerMediaNotice")}</p>
       </Modal>
     </div>
   );

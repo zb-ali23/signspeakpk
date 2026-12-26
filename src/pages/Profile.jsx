@@ -1,5 +1,6 @@
 import CommunicationProfile from "../components/CommunicationProfile.jsx";
 import GoogleSignIn from "../components/GoogleSignIn.jsx";
+import SessionSecurity from "../components/SessionSecurity.jsx";
 // User profile (SRS FR 03, FR 37). Communication profile changes layout only, never permissions.
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -12,6 +13,7 @@ import { useToast } from "../contexts/ToastContext.jsx";
 import { authService } from "../services/authService.js";
 import { validateName } from "../utils/validation.js";
 import { formatDateTime } from "../utils/format.js";
+import { DEV_MOCKS } from "../config/api.js";
 
 export default function Profile() {
   const { settings, t } = useSettings();
@@ -72,11 +74,15 @@ export default function Profile() {
               <li><span>{t("Created")}</span><span>{user.createdAt ? formatDateTime(user.createdAt, settings.uiLanguage) : t("Not available")}</span></li>
             </ul>
             <Link to="/app/settings" className="btn btn-secondary">{t("Open settings")}</Link>
+            {!DEV_MOCKS && <Link to="/app/mfa" className="btn btn-secondary" style={{ marginInlineStart: "0.5rem" }}>
+              {t("Two-factor authentication")}
+            </Link>}
           </section>
           {!user.googleLinked || new URLSearchParams(window.location.search).has("google") ? <GoogleSignIn link linked={user.googleLinked} /> :
             <Alert type="success" className="profile-google-linked">{t("googleLinked")}</Alert>}
         </div>
       </div>
+      {!DEV_MOCKS && <SessionSecurity />}
     </div>
   );
 }

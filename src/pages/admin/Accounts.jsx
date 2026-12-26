@@ -3,7 +3,7 @@ import RecordCell from "../../components/RecordCell.jsx";
 import { Users, ScrollText } from "lucide-react";
 import Modal from "../../components/Modal.jsx";
 import { Alert, EmptyState, ErrorMessage, PageLoader } from "../../components/Feedback.jsx";
-import { PasswordInput } from "../../components/FormControls.jsx";
+import { PasswordInput, TextInput } from "../../components/FormControls.jsx";
 import { useSettings } from "../../contexts/SettingsContext.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useToast } from "../../contexts/ToastContext.jsx";
@@ -17,6 +17,9 @@ const ACTIONS = {
   reactivate: ["Reactivate account", "This account will be able to sign in again."],
   revoke: ["Revoke sessions", "This signs out every session for the account."],
   reset: ["Send password reset link", "A single-use link will be emailed to the registered address and will expire after 30 minutes."],
+  deactivate: ["Deactivate account", "This account will be signed out. Its data stays available for account restoration or deletion."],
+  restore: ["Restore deactivated account", "The account will be restored. Any separate suspension will still apply."],
+  delete: ["Permanently delete account", "The account and its stored application data will be permanently removed. Administrative audit records are retained."],
 };
 
 function Pager({ offset, total, onChange, label }) {
@@ -36,6 +39,7 @@ function Overview({ data }) {
     <div className="card-head"><h2>{t("Overview")}</h2></div>
     <dl className="admin-metrics">
       {Object.entries({ Registered: data.users.total, Active: data.users.active, Suspended: data.users.suspended,
+        Deactivated: data.users.deactivated ?? 0,
         "Active administrators": data.users.admins }).map(([label, value]) =>
         <div key={label}><dt className="label">{t(label)}</dt><dd>{formatCount.format(value)}</dd></div>)}
     </dl>
@@ -59,7 +63,7 @@ function Overview({ data }) {
 
 export default function Accounts() {
   const { settings, t } = useSettings();
-  const { user: me } = useAuth();
+  const { user: me, logout } = useAuth();
   const { notify } = useToast();
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState({ items: [], total: 0 });
@@ -73,6 +77,7 @@ export default function Accounts() {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(null);
   const [password, setPassword] = useState("");
+  const [confirmEmail, setConfirmEmail] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const reload = () => setRefresh(value => value + 1);
@@ -94,6 +99,7 @@ export default function Accounts() {
   function open(action, user, role) {
     setPending({ action, user, role });
     setPassword("");
+    setConfirmEmail("");
     setActionError("");
   }
 
@@ -101,6 +107,7 @@ export default function Accounts() {
     if (busy) return;
     setPending(null);
     setPassword("");
+    setConfirmEmail("");
     setActionError("");
   }
 
@@ -115,15 +122,20 @@ export default function Accounts() {
     try {
       if (action === "role") await adminService.setRole(user.id, role, proof);
       else if (action === "suspend" || action === "reactivate") await adminService.setSuspended(user.id, action === "suspend", proof);
+      else if (action === "deactivate" || action === "restore") await adminService.setDeactivated(user.id, action === "deactivate", proof);
+      else if (action === "delete") await adminService.deleteAccount(user.id, confirmEmail, proof);
       else if (action === "revoke") await adminService.revokeSessions(user.id, proof);
       else await adminService.issueResetLink(user.id, proof);
       if (user.id === me.id && action !== "reset") {
-        window.location.assign("/login");
+        await logout();
         return;
       }
       setPending(null);
-      notify(t(action === "reset" ? "Password reset email sent." : "Account updated."), "success");
-      reload();
+      setConfirmEmail("");
+      notify(t(action === "reset" ? "Password reset email sent." : action === "delete" ? "Account deleted." : "Account updated."), "success");
+      if (action === "delete" && users.items.length === 1 && filters.offset > 0) {
+        setFilters(previous => ({ ...previous, offset: previous.offset - PAGE_SIZE }));
+      } else reload();
     } catch (err) {
       setActionError(t(err.message));
     } finally {
@@ -157,6 +169,7 @@ export default function Accounts() {
             </select></label>
             <label>{t("Status")} <select className="select" value={filters.status ?? ""} onChange={e => changeFilter("status", e.target.value)}>
               <option value="">{t("All statuses")}</option><option value="active">{t("Active")}</option><option value="suspended">{t("Suspended")}</option>
+              <option value="deactivated">{t("Deactivated")}</option>
             </select></label>
           </form>
           {!users.items.length ? <EmptyState icon={Users} title={t("No users found")} /> : <div className="table-wrap record-wrap admin-users" tabIndex={0} role="region" aria-label={t("Users")}>
@@ -172,14 +185,21 @@ export default function Accounts() {
                   onChange={e => open("role", user, e.target.value)}>
                   <option value="user">{t("User")}</option><option value="admin">{t("Administrator")}</option>
                 </select></RecordCell>
-                <RecordCell label={t("Status")}><span className={"badge badge-" + (user.suspended ? "red" : user.mustChangePassword ? "amber" : "green")}>{t(user.suspended ? "Suspended" : user.mustChangePassword ? "Recovery required" : "Active")}</span></RecordCell>
+                <RecordCell label={t("Status")}><span className={"badge badge-" + (user.deactivated || user.suspended ? "red" : user.mustChangePassword ? "amber" : "green")}>
+                  {t(user.deactivated ? "Deactivated" : user.suspended ? "Suspended" : user.mustChangePassword ? "Recovery required" : "Active")}
+                </span></RecordCell>
                 <RecordCell label={t("Registered")} className="admin-user-date">{date(user.createdAt)}</RecordCell><RecordCell label={t("Last login")} className="admin-user-date">{date(user.lastLoginAt)}</RecordCell>
                 <RecordCell label={t("Actions")} className="record-wide"><div className="row admin-user-actions">
-                  <button className="btn btn-secondary btn-sm" disabled={!available}
+                  {user.deactivated ? <>
+                    <button className="btn btn-secondary btn-sm" disabled={!available} onClick={() => open("restore", user)}>{t("Restore account")}</button>
+                    <button className="btn btn-danger btn-sm" disabled={!available} onClick={() => open("delete", user)}>{t("Permanently delete")}</button>
+                  </> : <><button className="btn btn-secondary btn-sm" disabled={!available}
                     onClick={() => open(user.suspended ? "reactivate" : "suspend", user)}>{t(user.suspended ? "Reactivate" : "Suspend")}</button>
                   <button className="btn btn-secondary btn-sm" disabled={!available} onClick={() => open("revoke", user)}>{t("Revoke sessions")}</button>
+                  <button className="btn btn-secondary btn-sm" disabled={!available} onClick={() => open("deactivate", user)}>{t("Deactivate")}</button>
                   <button className="btn btn-secondary btn-sm" disabled={!available || !user.hasPassword || user.suspended || overview.modules.recoveryEmail !== "configured"}
                     onClick={() => open("reset", user)}>{t("Send reset link")}</button>
+                  </>}
                 </div></RecordCell>
               </tr>)}</tbody>
             </table>
@@ -198,7 +218,9 @@ export default function Accounts() {
                 <th role="columnheader" key={label} scope="col">{t(label)}</th>)}</tr></thead>
               <tbody role="rowgroup">{audit.items.map(entry => <tr role="row" key={entry.id}>
                 <RecordCell label={t("Time")}>{date(entry.time)}</RecordCell><RecordCell label={t("Administrator")}><bdi>{entry.actor}</bdi></RecordCell><RecordCell label={t("Action")}>{t(entry.action === "revoke_sessions" ? "sessions revoked" : entry.action)}</RecordCell>
-                <RecordCell label={t("Target")} className="record-wide"><bdi>{entry.target}</bdi></RecordCell><RecordCell label={t("Result")}>{t(entry.result === "ok" || entry.result === "success" ? "Succeeded" : entry.result === "failed" ? "Failed" : entry.result)}</RecordCell>
+                <RecordCell label={t("Target")} className="record-wide"><bdi>{entry.target}</bdi></RecordCell><RecordCell label={t("Result")}>{t(entry.result === "ok" || entry.result === "success" ? "Succeeded" : entry.result === "failed" ? "Failed" : entry.result === "alert" ? "Security alert" : entry.result)}
+                  {entry.integrity === "legacy" && <small className="muted"> · {t("Unsigned legacy record")}</small>}
+                </RecordCell>
               </tr>)}</tbody>
             </table>
           </div>}
@@ -210,12 +232,18 @@ export default function Accounts() {
       {pending && <form className="stack" onSubmit={submit}>
         <p><bdi>{pending.user.email}</bdi>{pending.role ? ` · ${t(pending.role === "admin" ? "Administrator" : "User")}` : ""}</p>
         <p>{t(ACTIONS[pending.action][1])}</p>
+        {pending.action === "role" && pending.role === "admin" && <p>{t("Promotion requires an active, completed account with a password and two-factor authentication.")}</p>}
         {actionError && <Alert type="error">{actionError}</Alert>}
         <PasswordInput label={t("Current administrator password")} autoComplete="current-password" required
           value={password} onChange={e => setPassword(e.target.value)} />
+        {pending.action === "delete" && <TextInput label={t("Confirm account email")} autoComplete="off" dir="ltr"
+          maxLength={254} required value={confirmEmail} onChange={e => setConfirmEmail(e.target.value)} />}
         <div className="row">
           <button type="button" className="btn btn-secondary" onClick={close} disabled={busy}>{t("cancel")}</button>
-          <button className="btn btn-primary" disabled={busy || !password}>{t(busy ? "loading" : "Confirm")}</button>
+          <button className={pending.action === "delete" ? "btn btn-danger" : "btn btn-primary"}
+            disabled={busy || !password || (pending.action === "delete" && !confirmEmail.trim())}>
+            {t(busy ? "loading" : "Confirm")}
+          </button>
         </div>
       </form>}
     </Modal>

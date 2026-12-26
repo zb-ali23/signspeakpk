@@ -1,5 +1,4 @@
-import { lazy, Suspense } from "react";
-import { PageLoader } from "./components/Feedback.jsx";
+import { lazy } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import AppLayout from "./layouts/AppLayout.jsx";
 import AuthLayout from "./layouts/AuthLayout.jsx";
@@ -9,6 +8,7 @@ import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import ResetPassword from "./pages/ResetPassword.jsx";
+import VerifyEmail from "./pages/VerifyEmail.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import { NotFound, Unauthorized } from "./pages/ErrorPages.jsx";
 
@@ -23,6 +23,7 @@ const Feedback = lazy(() => import("./pages/Feedback.jsx"));
 const Profile = lazy(() => import("./pages/Profile.jsx"));
 const Settings = lazy(() => import("./pages/Settings.jsx"));
 const Onboarding = lazy(() => import("./pages/Onboarding.jsx"));
+const TwoFactor = lazy(() => import("./pages/TwoFactor.jsx"));
 const ChangePassword = lazy(() => import("./pages/ChangePassword.jsx"));
 const Accounts = lazy(() => import("./pages/admin/Accounts.jsx"));
 const M6Review = import.meta.env.DEV ? lazy(() => import("./pages/M6Review.jsx")) : null;
@@ -40,9 +41,13 @@ export default function App() {
       </Route>
       <Route element={<AuthLayout />}>
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
       </Route>
       <Route element={<ProtectedRoute />}>
-        <Route element={<AuthLayout />}><Route path="/app/onboarding" element={<Suspense fallback={<PageLoader />}><Onboarding /></Suspense>} /></Route>
+        <Route element={<AuthLayout />}>
+          <Route path="/app/onboarding" element={<Onboarding />} />
+          <Route path="/app/mfa" element={<TwoFactor />} />
+        </Route>
         <Route path="/app" element={<AppLayout />}>
           <Route index element={<Dashboard />} />
           <Route path="recognition" element={<Recognition />} />

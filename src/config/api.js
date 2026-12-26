@@ -1,11 +1,13 @@
 // Central configuration. All values come from Vite environment variables (see .env.example).
 // No secret keys belong here: everything in a Vite build is visible in the browser.
 
+import { configuredEndpoint } from "../utils/navigation.js";
+
 const env = import.meta.env;
 
-export const API_BASE_URL = (env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
-export const SIGNALING_URL = env.VITE_SIGNALING_URL || "";
-export const ICE_SERVERS = (env.VITE_ICE_SERVERS || "")
+export const API_BASE_URL = configuredEndpoint(env.VITE_API_BASE_URL || "/api", env.DEV ? ["http:", "https:"] : ["https:"]);
+export const SIGNALING_URL = configuredEndpoint(env.VITE_SIGNALING_URL || "", env.DEV ? ["ws:", "wss:"] : ["wss:"]);
+export const ICE_SERVERS = (env.VITE_ICE_SERVERS ?? (env.DEV ? "stun:stun.l.google.com:19302" : ""))
   .split(",")
   .map((u) => u.trim())
   .filter(Boolean)
@@ -17,6 +19,8 @@ export const DEV_MOCKS = env.DEV && String(env.VITE_ENABLE_DEV_MOCKS).toLowerCas
 export const ENDPOINTS = {
   login: "/auth/login",
   logout: "/auth/logout",
+  logoutAll: "/auth/logout-all",
+  sessions: "/auth/sessions",
   register: "/auth/register",
   me: "/auth/me",
   changePassword: "/auth/change-password",

@@ -59,15 +59,10 @@
   gap: 5px;
 }
 
-.voice-transcript .label { font-size: 0.9375rem; }
-
 .voice-transcript .textarea {
   min-block-size: clamp(92px, 13svh, 132px);
   border-radius: 9px;
-  line-height: 1.5;
 }
-
-.voice-transcript .textarea.urdu { line-height: 1.8; }
 
 @container text-sign (width >= 680px) {
   .voice-sign-page .avatar-workspace:not(:fullscreen):not(.avatar-expanded) .avatar-stage {

@@ -52,7 +52,7 @@ export default function CallMicrophone({ localVideo, active, micOn }) {
         {t("microphone")}
       </span>
       <meter ref={meter} className="call-mic-level" min={0} max={1} aria-label={t("Microphone level")} />
-      <span className="muted" role="status">{t(active ? (micOn ? "Microphone on" : "Microphone muted") : "Not tested")}</span>
+      <span className="muted" role="status"><span className="state-enter" key={active ? micOn : "idle"}>{t(active ? (micOn ? "Microphone on" : "Microphone muted") : "Not tested")}</span></span>
     </div>
   );
 }

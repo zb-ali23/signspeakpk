@@ -6,4 +6,7 @@ email-validator
 httpx
 python-dotenv
 google-auth[requests]
+cryptography
+pyotp
+qrcode
 

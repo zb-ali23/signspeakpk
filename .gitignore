@@ -1,11 +1,11 @@
 node_modules
 dist
-.env.local
-.env.*.local
+.env
+.env.*
+!.env.example
 *.log
 .DS_Store
 
-.env
 .venv/
 __pycache__/
 .pytest_cache/
@@ -13,3 +13,28 @@ __pycache__/
 # Local PSL reference media and unpublished motions.
 /Signs/
 /avatar-authoring/drafts/
+/.playwright-mcp/
+/.aws/
+/.ssh/
+/backups/
+/data/db/
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.bson
+*.bson.gz
+*.wt
+*.dump
+*.archive
+*.mp4
+*.mov
+*.webm
+credentials.json
+client_secret_*.json
+service-account*.json

@@ -1,0 +1,61 @@
+@font-face {
+  font-family: Inter;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Noto Sans Arabic";
+  src: url("/fonts/noto-sans-arabic.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+
+:root {
+  --font-sans: Inter, "Noto Sans Arabic", "Segoe UI", system-ui, sans-serif;
+  --font-urdu: "Noto Sans Arabic", Inter, "Segoe UI", Tahoma, sans-serif;
+  --type-page: 1.75rem;
+  --type-section: 1.25rem;
+  --type-header: 1.125rem;
+  --type-label: 1rem;
+  --type-nav: 0.9375rem;
+  --type-body: 0.9375rem;
+  --type-description: 0.875rem;
+  --type-button: 0.875rem;
+  --type-small: 0.75rem;
+  --type-normal: 400;
+  --type-medium: 500;
+  --type-semibold: 600;
+  --type-bold: 700;
+  --type-leading-title: 1.25;
+  --type-leading-compact: 1.4;
+  --type-leading-body: 1.55;
+  --type-heading-tracking: -0.015em;
+}
+
+:where([lang="ur"], .urdu) {
+  --type-leading-title: 1.45;
+  --type-leading-compact: 1.6;
+  --type-leading-body: 1.75;
+  --type-heading-tracking: normal;
+  font-family: var(--font-urdu);
+}
+
+:where([lang="en"]) { font-family: var(--font-sans); }
+
+.type-description {
+  font-size: var(--type-description);
+  font-weight: var(--type-normal);
+  line-height: var(--type-leading-body);
+}
+
+.user-meta {
+  font-size: var(--type-button);
+  font-weight: var(--type-semibold);
+  line-height: var(--type-leading-compact);
+}

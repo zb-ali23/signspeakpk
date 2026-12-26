@@ -11,6 +11,19 @@ export function useSpeechRecognition() {
   const [error, setError] = useState(null);
   const supported = speechRecognitionSupported();
 
+  const abort = useCallback(() => {
+    const rec = recRef.current;
+    recRef.current = null;
+    try { rec?.abort(); } catch { /* ignore */ }
+  }, []);
+
+  const cancel = useCallback(() => {
+    abort();
+    setPhase("idle");
+    setSoundActive(false);
+    setInterim("");
+  }, [abort]);
+
   const stop = useCallback(() => {
     const rec = recRef.current;
     if (!rec) return;
@@ -20,8 +33,8 @@ export function useSpeechRecognition() {
         setPhase("processing");
         setSoundActive(false);
       }
-    } catch { /* ignore */ }
-  }, []);
+    } catch { cancel(); }
+  }, [cancel]);
 
   const start = useCallback((lang = "en") => {
     if (recRef.current) return;
@@ -56,7 +69,7 @@ export function useSpeechRecognition() {
       if (recRef.current !== rec) return;
       const map = { "not-allowed": "permissionDenied", "service-not-allowed": "permissionDenied", "no-speech": "noSpeech", "audio-capture": "deviceNotFound", "network": "network", "language-not-supported": "languageNotSupported" };
       setError(map[e.error] || "unknown");
-      setSoundActive(false);
+      cancel();
     };
     rec.onend = () => {
       if (recRef.current !== rec) return;
@@ -70,18 +83,20 @@ export function useSpeechRecognition() {
       rec.start();
       if (recRef.current === rec) setPhase("listening");
     } catch {
-      recRef.current = null;
+      cancel();
       setError("unknown");
     }
-  }, [supported]);
+  }, [supported, cancel]);
 
-  useEffect(() => () => {
-    const rec = recRef.current;
-    recRef.current = null;
-    try { rec?.abort(); } catch { /* ignore */ }
-  }, []);
+  useEffect(() => {
+    window.addEventListener("pagehide", cancel);
+    return () => {
+      window.removeEventListener("pagehide", cancel);
+      abort();
+    };
+  }, [abort, cancel]);
 
-  return { supported, phase, soundActive, transcript, setTranscript, interim, error, start, stop };
+  return { supported, phase, soundActive, transcript, setTranscript, interim, error, start, stop, cancel };
 }
 
 export const SPEECH_ERROR_TEXT = {

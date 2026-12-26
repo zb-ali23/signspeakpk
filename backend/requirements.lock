@@ -29,9 +29,11 @@ pydantic==2.14.4
 pydantic_core==2.50.5
 Pygments==2.21.0
 pymongo==4.20.3
+pyotp==2.12.5
 pytest==9.2.0
 python-dotenv==1.2.4
 pytz==2026.6
+qrcode==8.2
 requests==2.34.2
 sentinels==1.1.1
 starlette==1.10.0

@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from .accounts import Language, preferences
 from .core import now, state
@@ -27,7 +27,7 @@ class Translation(Payload):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     language: Language
     source: Literal["textToSign", "voiceToSign"] = "textToSign"
-    requestId: UUID | None = None
+    requestId: Annotated[UUID, Field(strict=False)] | None = None
 
 
 class Sign(Payload):
@@ -50,6 +50,57 @@ class Manifest(Payload):
     version: str
     rigVersion: str
     signs: list[Sign]
+
+
+class ClipReference(BaseModel):
+    signId: str
+    clipUrl: Annotated[str, StringConstraints(pattern=r"^/avatar/clips/[A-Za-z0-9_-]+\.json$")]
+    duration: float
+    rigVersion: str
+
+
+class SignItem(ClipReference):
+    kind: Literal["sign"]
+    text: str
+
+
+class LetterItem(ClipReference):
+    letter: str
+
+
+class FingerspellItem(BaseModel):
+    kind: Literal["fingerspell"]
+    text: str
+    letters: list[LetterItem]
+
+
+class UnsupportedItem(BaseModel):
+    kind: Literal["unsupported"]
+    text: str
+
+
+class MatchSummary(BaseModel):
+    sign: int
+    fingerspell: int
+    unsupported: int
+
+
+class TranslationView(BaseModel):
+    items: list[Annotated[SignItem | FingerspellItem | UnsupportedItem, Field(discriminator="kind")]]
+    summary: MatchSummary
+    release: str
+
+
+class PrototypeSignItem(BaseModel):
+    kind: Literal["sign"]
+    text: str
+    signId: str
+
+
+class PrototypeView(BaseModel):
+    items: list[Annotated[PrototypeSignItem | UnsupportedItem, Field(discriminator="kind")]]
+    summary: MatchSummary
+    release: str
 
 
 def load_manifest():
@@ -125,7 +176,7 @@ class PrototypeTranslation(Payload):
     language: Language
 
 
-@router.post("/avatar/m6-review/translate")
+@router.post("/avatar/m6-review/translate", response_model=PrototypeView)
 def translate_prototype(data: PrototypeTranslation, request: Request, user=Depends(active_user)):
     config, _ = state(request)
     if config.environment != "development":
@@ -145,7 +196,8 @@ def translate_prototype(data: PrototypeTranslation, request: Request, user=Depen
 
 
 @router.get("/vocabulary")
-def vocabulary(request: Request, _user=Depends(active_user)):
+def vocabulary(request: Request, user=Depends(active_user)):
+    throttle(request, user["_id"], 120, 60, "vocabulary-read")
     manifest = request.app.state.avatar_manifest
     return {"release": manifest.version, "entries": [
         {"id": entry.id, "label": entry.label, "type": entry.type, "category": entry.category,
@@ -155,7 +207,7 @@ def vocabulary(request: Request, _user=Depends(active_user)):
     ]}
 
 
-@router.post("/translate/text-to-sign")
+@router.post("/translate/text-to-sign", response_model=TranslationView)
 def translate(data: Translation, request: Request, user=Depends(active_user)):
     _, db = state(request)
     throttle(request, user["_id"], 60, 60, "text-to-sign")

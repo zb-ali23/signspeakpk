@@ -58,9 +58,7 @@ export default function Navbar({ onMenu, menuOpen, workspaceTitle, sidebarCollap
       {user && (workspaceTitle ? <ProfileDropdown user={user} initials={initials} onLogout={onLogout} t={t} /> : (
         <Link className="user-chip" to="/app/profile" aria-label={t("profile")}>
           <span className="avatar-circle" aria-hidden="true">{initials}</span>
-          <div className="user-meta" style={{ lineHeight: 1.2 }}>
-            <div style={{ fontWeight: 600, fontSize: "0.88rem" }}><bdi>{user.name}</bdi></div>
-          </div>
+          <span className="user-meta"><bdi>{user.name}</bdi></span>
         </Link>
       ))}
     </header>

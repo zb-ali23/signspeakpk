@@ -43,7 +43,7 @@ export default function Vocabulary() {
         <Alert type="warning" title={t("Vocabulary not available")} action={<button className="btn btn-secondary btn-sm" onClick={load}>{t("retry")}</button>}>
           {error.code === "not_configured" ? t("The backend address is not configured.") : t("The vocabulary service could not be reached.")}
         </Alert>
-      ) : data === null ? <PageLoader /> : (
+      ) : data === null ? <PageLoader records /> : (
         <div className="card catalogue-card">
           <div className="card-head">
             <div>

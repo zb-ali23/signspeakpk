@@ -3,7 +3,7 @@
 // DEV MOCK mode keeps fake accounts in this browser only and provides no real security.
 import { DEV_MOCKS, ENDPOINTS } from "../config/api.js";
 import { request, setCsrfToken } from "./http.js";
-import { devGet, devSet, devDelay, devId } from "./devStore.js";
+import { devGet, devSet, devDelay } from "./devStore.js";
 import { sha256Hex } from "../utils/format.js";
 
 const DEV_ADMIN = { email: "admin@dev.local", password: "Admin1234" };
@@ -24,13 +24,20 @@ function storedMockUser() {
   } catch { return null; }
 }
 
-function clearStoredSession() {
-  try {
-    sessionStorage.removeItem(MOCK_USER_KEY);
-    localStorage.removeItem(MOCK_USER_KEY);
-    localStorage.removeItem(REMEMBER_KEY);
-  } catch { /* storage unavailable */ }
+function clearLegacyStorage() {
+  try { sessionStorage.removeItem("ssp.session"); } catch { /* storage unavailable */ }
+  try { localStorage.removeItem("ssp.session"); } catch { /* storage unavailable */ }
 }
+
+function clearSession() {
+  setCsrfToken(null);
+  setRemembered(false);
+  clearLegacyStorage();
+  try { sessionStorage.removeItem(MOCK_USER_KEY); } catch { /* storage unavailable */ }
+  try { localStorage.removeItem(MOCK_USER_KEY); } catch { /* storage unavailable */ }
+}
+
+clearLegacyStorage();
 
 async function devUsers() {
   let users = devGet("users", null);
@@ -44,6 +51,7 @@ const publicUser = ({ passwordHash, ...u }) => u;
 
 export const authService = {
   devAdmin: DEV_MOCKS ? DEV_ADMIN : null,
+  clearSession,
 
   remembered() {
     try {
@@ -73,47 +81,60 @@ export const authService = {
   },
 
   async register({ name, email, password, confirm, profile }) {
-    if (DEV_MOCKS) {
-      await devDelay();
-      const users = await devUsers();
-      if (users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase())) throw Object.assign(new Error("emailUsed"), { code: "conflict" });
-      users.push({ id: "u_" + devId(), name: name.trim(), email: email.trim(), passwordHash: await sha256Hex(password), role: "user", profile, mustChangePassword: false, createdAt: new Date().toISOString() });
-      devSet("users", users);
-      return { ok: true };
-    }
+    if (DEV_MOCKS) throw new Error("Registration email is temporarily unavailable.");
     return request(ENDPOINTS.register, { method: "POST", body: { name: name.trim(), email: email.trim(), password, confirmation: confirm, communicationProfile: profile } });
   },
 
-  async currentUser() {
+  async currentUser(isCurrent = () => true) {
     if (DEV_MOCKS) {
       const id = storedMockUser();
       const user = id && (await devUsers()).find((u) => u.id === id);
-      if (!user) clearStoredSession();
+      if (!user && isCurrent()) clearSession();
       return user ? publicUser(user) : null;
     }
     try {
       const data = await request(ENDPOINTS.me);
+      if (!isCurrent()) return null;
+      if (!data?.user) {
+        clearSession();
+        return null;
+      }
       setCsrfToken(data.csrfToken);
       if (typeof data.remembered === "boolean") setRemembered(data.remembered);
       return data.user;
     } catch (e) {
       if (e.code === "unauthorized") {
-        clearStoredSession();
-        setCsrfToken(null);
+        if (isCurrent()) clearSession();
         return null;
       }
       throw e;
     }
   },
 
-  async logout() {
+  async logout({ all = false } = {}) {
     try {
-      if (!DEV_MOCKS) await request(ENDPOINTS.logout, { method: "POST" });
+      if (!DEV_MOCKS) await request(all ? ENDPOINTS.logoutAll : ENDPOINTS.logout, { method: "POST" });
     } catch (error) {
       if (error.code !== "unauthorized") throw error;
     }
-    clearStoredSession();
-    setCsrfToken(null);
+    clearSession();
+  },
+
+  async sessionActivity() {
+    return request(ENDPOINTS.sessions);
+  },
+
+  async revokeSession(deviceId) {
+    return request(`${ENDPOINTS.sessions}/${encodeURIComponent(deviceId)}`, { method: "DELETE" });
+  },
+
+  async twoFactor(action, body) {
+    const data = await request(`/auth/mfa/${action}`, { method: "POST", body });
+    if (data.csrfToken) {
+      setCsrfToken(data.csrfToken);
+      setRemembered(Boolean(data.remembered));
+    }
+    return data;
   },
 
   async changePassword(currentPassword, newPassword) {

@@ -6,6 +6,7 @@ import { PasswordInput } from "../components/FormControls.jsx";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { request } from "../services/http.js";
+import { validatePassword } from "../utils/validation.js";
 
 export default function ResetPassword() {
   const { loading } = useAuth();
@@ -28,6 +29,11 @@ function ResetForm() {
   async function submit(event) {
     event.preventDefault();
     setError("");
+    const validation = validatePassword(password);
+    if (validation) {
+      setError(validation);
+      return;
+    }
     if (password !== confirmation) {
       setError("passwordMismatch");
       return;
@@ -51,11 +57,11 @@ function ResetForm() {
     {completed ? <Alert type="success">{t("Password updated. Sign in with your new password.")}</Alert> :
       !/^[A-Za-z0-9_-]{43}$/.test(token) ? <Alert type="error">{t("Open the link from your password reset email.")}</Alert> :
         <form className="stack" onSubmit={submit}>
-          <p>{t("Use at least 8 characters with letters and a number.")}</p>
+          <p>{t("Use 15 to 128 characters. A long passphrase works well.")}</p>
           {error && <Alert type="error">{t(error)}</Alert>}
-          <PasswordInput label={t("newPassword")} autoComplete="new-password" minLength={8} maxLength={128} leadingIcon={LockKeyhole} required
+          <PasswordInput label={t("newPassword")} autoComplete="new-password" leadingIcon={LockKeyhole} required
             value={password} onChange={e => setPassword(e.target.value)} />
-          <PasswordInput label={t("confirmPassword")} autoComplete="new-password" minLength={8} maxLength={128} leadingIcon={LockKeyhole} required
+          <PasswordInput label={t("confirmPassword")} autoComplete="new-password" leadingIcon={LockKeyhole} required
             value={confirmation} onChange={e => setConfirmation(e.target.value)} />
           <button className="btn btn-primary" disabled={busy}>{t("Set new password")}</button>
         </form>}

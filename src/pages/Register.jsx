@@ -41,11 +41,10 @@ export default function Register() {
     setBusy(true);
     try {
       await authService.register(form);
-      notify(t("Account created. Please sign in."), "success");
+      notify(t("If registration is available for this address, check your inbox for a verification link."), "success");
       nav("/login", { replace: true });
     } catch (err) {
-      if (err.message === "emailUsed" || err.status === 409) setErrors((x) => ({ ...x, email: "emailUsed" }));
-      else setFormError(t(err.message));
+      setFormError(t(err.message));
     } finally { setBusy(false); }
   };
 
@@ -67,7 +66,7 @@ export default function Register() {
             <PasswordInput label={t("confirmPassword")} autoComplete="new-password" leadingIcon={LockKeyhole} placeholder={t("Repeat password")}
               value={form.confirm} onChange={set("confirm")} error={errors.confirm && t(errors.confirm)} />
           </div>
-          <p className="field-hint" id={passwordHintId}>{t("Use at least 8 characters with letters and a number.")}</p>
+          <p className="field-hint" id={passwordHintId}>{t("Use 15 to 128 characters. A long passphrase works well.")}</p>
           {form.password && (
             <div className="register-strength" aria-live="polite">
               <div className="meter"><span style={{ width: `${(strength / 4) * 100}%`, background: strength < 2 ? "var(--red)" : strength < 3 ? "var(--amber)" : "var(--green)" }} /></div>

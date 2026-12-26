@@ -3,9 +3,13 @@
 import { API_BASE_URL } from "../config/api.js";
 
 let csrfToken;
-export function setCsrfToken(value) { csrfToken = value; }
-
-try { sessionStorage.removeItem("ssp.session"); } catch { /* storage unavailable */ }
+let sessionRequests = new AbortController();
+export function setCsrfToken(value) {
+  if (csrfToken === value) return;
+  csrfToken = value;
+  sessionRequests.abort();
+  sessionRequests = new AbortController();
+}
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = "network", details } = {}) {
@@ -19,18 +23,22 @@ export class ApiError extends Error {
 export async function request(path, { method = "GET", body, timeout = 15000, headers = {}, raw = false } = {}) {
   if (!API_BASE_URL) throw new ApiError("Backend URL is not configured (VITE_API_BASE_URL).", { code: "not_configured" });
   const ctrl = new AbortController();
+  const authorizedToken = csrfToken;
+  const signal = authorizedToken ? AbortSignal.any([ctrl.signal, sessionRequests.signal]) : ctrl.signal;
   const timer = setTimeout(() => ctrl.abort(), timeout);
   const isForm = body instanceof FormData || body instanceof Blob;
   let res;
   try {
     res = await fetch(API_BASE_URL + path, {
       method,
-      signal: ctrl.signal,
+      signal,
       credentials: "include",
+      redirect: "error",
+      cache: "no-store",
       headers: {
         Accept: "application/json",
         ...(body && !isForm ? { "Content-Type": "application/json" } : {}),
-        ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        ...(authorizedToken ? { "X-CSRF-Token": authorizedToken } : {}),
         ...headers,
       },
       body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
@@ -41,7 +49,7 @@ export async function request(path, { method = "GET", body, timeout = 15000, hea
     throw new ApiError("Cannot reach the SignSpeakPK server. Check that the backend is running.", { code: "network" });
   }
   clearTimeout(timer);
-  if (res.headers.get("X-Session-Changed") === "true" && typeof window !== "undefined") {
+  if (res.headers.get("X-Session-Changed") === "true" && authorizedToken === csrfToken && typeof window !== "undefined") {
     window.dispatchEvent(new Event("ssp-session-changed"));
   }
   if (raw && res.ok) return res;

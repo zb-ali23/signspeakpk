@@ -66,10 +66,26 @@ describe("remember me", () => {
   it("clears the remember flag and stored mock user on logout", async () => {
     await authService.login("test@example.org", "secret1", true);
     localStorage.setItem("ssp.mockUser", "u1");
+    localStorage.setItem("ssp.session", "legacy");
+    sessionStorage.setItem("ssp.session", "legacy");
+    let deliver;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { deliver = resolve; }));
+    let isCurrent = true;
+    const stale = authService.currentUser(() => isCurrent);
+    const signal = fetchMock.mock.calls.at(-1)[1].signal;
+    isCurrent = false;
     await authService.logout();
+    expect(signal.aborted).toBe(true);
+    deliver(Response.json({ user: USER, csrfToken: "stale-token", remembered: true }));
+    await expect(stale).resolves.toBeNull();
     expect(authService.remembered()).toBe(false);
     expect(localStorage.getItem("ssp.remember")).toBe(null);
     expect(localStorage.getItem("ssp.mockUser")).toBe(null);
     expect(sessionStorage.getItem("ssp.mockUser")).toBe(null);
+    expect(localStorage.getItem("ssp.session")).toBe(null);
+    expect(sessionStorage.getItem("ssp.session")).toBe(null);
+    await authService.sessionActivity();
+    expect(fetchMock.mock.calls.at(-1)[1]).toMatchObject({ credentials: "include", redirect: "error", cache: "no-store" });
+    expect(fetchMock.mock.calls.at(-1)[1].headers).not.toHaveProperty("X-CSRF-Token");
   });
 });

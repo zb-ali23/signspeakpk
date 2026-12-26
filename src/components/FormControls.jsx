@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext.jsx";
 
@@ -59,8 +59,23 @@ export function Switch({ checked, onChange, label, id: givenId, disabled }) {
 }
 
 export function Segmented({ value, onChange, options, label }) {
+  const group = useRef(null);
+  const previous = useRef(null);
+  useLayoutEffect(() => {
+    const selected = group.current.querySelector('[aria-pressed="true"]');
+    const from = previous.current;
+    previous.current = selected;
+    if (!from?.isConnected || !selected || from === selected || group.current.closest(".landing-page")) return;
+    // Actual button positions also cover unequal labels, wrapped rows and RTL.
+    selected.style.setProperty("--segment-x", `${from.offsetLeft - selected.offsetLeft}px`);
+    selected.style.setProperty("--segment-y", `${from.offsetTop - selected.offsetTop}px`);
+    selected.style.setProperty("--segment-scale", String(from.offsetWidth / (selected.offsetWidth || 1)));
+    selected.setAttribute("data-slide", "");
+    return () => selected.removeAttribute("data-slide");
+  }, [value]);
+
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div className="segmented" ref={group} role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>{o.label}</button>
       ))}

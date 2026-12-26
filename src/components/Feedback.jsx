@@ -7,8 +7,14 @@ export function Spinner({ label }) {
   return <span className="spinner" role="status" aria-label={label || t("loading")} />;
 }
 
-export function PageLoader({ label }) {
+export function PageLoader({ label, records = false }) {
   const { t } = useSettings();
+  if (records) return (
+    <div className="records-loader" role="status">
+      <span>{label || t("loading")}</span>
+      <div className="skeleton-rows" aria-hidden="true"><i /><i /><i /></div>
+    </div>
+  );
   return <div className="page-loader" role="status"><div className="row"><span className="spinner" aria-hidden="true" /> <span>{label || t("loading")}</span></div></div>;
 }
 

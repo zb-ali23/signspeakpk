@@ -1,14 +1,14 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 from pymongo import ReturnDocument
 
 from .accounts import Language, allowed, preferences
-from .core import now, state
-from .identity import Payload, active_user, session_user, throttle
+from .core import claim_account_write, now, state
+from .identity import Payload, RecordId, active_user, forget_speech_session, session_user, throttle
 from .meaning import ground_glosses, render_pair
 from .mms import SpeechBusy, UnsupportedSpeech
 from .providers import ProviderRateLimited, ProviderUnavailable
@@ -26,23 +26,50 @@ DEV_GLOSSES = {
 
 
 class Revision(Payload):
-    revision: Annotated[int, Field(ge=0)]
+    revision: Annotated[int, Field(ge=0, le=2**53 - 1)]
 
 
 class ManualEvent(Revision):
-    segmentId: UUID
+    segmentId: Annotated[UUID, Field(strict=False)]
     label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 
 class Finalize(Revision):
-    workflowId: str
+    workflowId: RecordId
     language: Language
 
 
 class Speak(Revision):
-    workflowId: str
+    workflowId: RecordId
     language: Language
     output: Literal["sequence", "sentence"]
+
+
+class WorkflowResult(BaseModel):
+    status: Literal["pending", "generated", "uncertain", "consent_required", "rate_limited", "unavailable"]
+    text: str
+    language: Language
+    revision: int
+    retryAt: datetime | None = None
+
+
+class WorkflowEvent(BaseModel):
+    workflowId: str
+    segmentId: str
+    label: str
+    source: str
+    status: str
+    vocabularyVersion: str
+    textEn: str
+    textUr: str
+    mapped: bool
+
+
+class WorkflowSnapshot(BaseModel):
+    id: str
+    revision: int
+    events: list[WorkflowEvent]
+    result: WorkflowResult | None
 
 
 def enabled(request):
@@ -69,13 +96,19 @@ def snapshot(row):
             "result": row.get("result")}
 
 
-@router.post("/recognition/sessions", status_code=201, dependencies=[Depends(require_dev)])
+@router.post("/recognition/sessions", status_code=201, dependencies=[Depends(require_dev)],
+             response_model=WorkflowSnapshot, response_model_exclude_unset=True)
 def start(request: Request, user=Depends(active_user)):
     _, db = state(request)
     throttle(request, user["_id"], 60, 3600, "workflows")
     row = {"_id": uuid4().hex, "userId": user["_id"], "revision": 0, "events": [], "seen": [],
            "expiresAt": now() + timedelta(hours=1), "source": "dev"}
-    db.workflows.insert_one(row)
+    def save(session):
+        claim_account_write(db, user, session)
+        db.workflows.insert_one(row, session=session)
+
+    with db.client.start_session() as session:
+        session.with_transaction(save)
     return snapshot(row)
 
 
@@ -87,9 +120,11 @@ def mutate(db, key, revision, update):
     return snapshot(row)
 
 
-@router.post("/recognition/sessions/{workflow_id}/events", dependencies=[Depends(require_dev)])
-def add(workflow_id: str, data: ManualEvent, request: Request, user=Depends(active_user)):
+@router.post("/recognition/sessions/{workflow_id}/events", dependencies=[Depends(require_dev)],
+             response_model=WorkflowSnapshot, response_model_exclude_unset=True)
+def add(workflow_id: RecordId, data: ManualEvent, request: Request, user=Depends(active_user)):
     _, db = state(request)
+    throttle(request, user["_id"], 240, 60, "workflow-edit")
     label = data.label.upper()
     segment = str(data.segmentId)
     en, ur = DEV_GLOSSES.get(label, ("", ""))
@@ -103,10 +138,12 @@ def add(workflow_id: str, data: ManualEvent, request: Request, user=Depends(acti
                                                        "historyDecided": "", "historyId": ""}})
 
 
-@router.post("/recognition/sessions/{workflow_id}/{action}", dependencies=[Depends(require_dev)])
-def edit(workflow_id: str, action: Literal["undo", "clear"], data: Revision, request: Request,
+@router.post("/recognition/sessions/{workflow_id}/{action}", dependencies=[Depends(require_dev)],
+             response_model=WorkflowSnapshot, response_model_exclude_unset=True)
+def edit(workflow_id: RecordId, action: Literal["undo", "clear"], data: Revision, request: Request,
          user=Depends(active_user)):
     _, db = state(request)
+    throttle(request, user["_id"], 240, 60, "workflow-edit")
     update = {"$inc": {"revision": 1}, "$unset": {"result": "", "generationClaim": "", "leaseUntil": "", "generationAttempts": "",
                                                        "historyDecided": "", "historyId": ""}}
     update.update({"$pop": {"events": 1}} if action == "undo" else {"$set": {"events": []}})
@@ -118,7 +155,17 @@ def render_events(events, language):
     return " ".join(item.get(field) or item["label"] for item in events)
 
 
-@router.post("/language/sentence")
+def provider_quota(request, scope, minute, day):
+    try:
+        throttle(request, "global", minute, 60, f"{scope}-global-minute")
+        throttle(request, "global", day, 86400, f"{scope}-global-day")
+    except HTTPException as error:
+        if error.status_code != 429:
+            raise
+        raise ProviderRateLimited((error.headers or {}).get("Retry-After")) from None
+
+
+@router.post("/language/sentence", response_model=WorkflowResult, response_model_exclude_unset=True)
 def finalize(data: Finalize, request: Request, user=Depends(active_user)):
     _, db = state(request)
     key = {**owned(data.workflowId, user), "revision": data.revision, "events.0": {"$exists": True}}
@@ -162,6 +209,7 @@ def finalize(data: Finalize, request: Request, user=Depends(active_user)):
         result["status"] = "consent_required"
     elif all(e["mapped"] for e in events):
         try:
+            provider_quota(request, "sentence", 240, 3000)
             generated = request.app.state.sentence_service.generate([e["label"] for e in events], data.language)
             result.update(status=generated.status, text=generated.sentence)
         except ProviderRateLimited as error:
@@ -245,15 +293,25 @@ def speak(data: Speak, request: Request, user=Depends(active_user), auth=Depends
             text = text_for_mms(text, data.language, data.output, [event["label"] for event in row["events"]])
             audio = service.synthesize(text, data.language, settings["speechRate"], auth[2]["_id"])
         else:
+            provider_quota(request, "cloud-speech", 300, 5000)
             audio = service.synthesize(text, data.language, settings["speechVoice"], settings["speechRate"])
     except UnsupportedSpeech:
         raise HTTPException(422, "This text cannot be read by the local speech voice.")
     except SpeechBusy:
         raise HTTPException(503, "Speech is busy. Try again shortly.", headers={"Retry-After": "2"})
+    except ProviderRateLimited as error:
+        raise HTTPException(429, "Speech is busy. Try again shortly.", headers={"Retry-After": str(error.retry_seconds)})
     except ProviderUnavailable:
         raise HTTPException(503, "Speech provider is unavailable.")
-    current, _, _ = session_user(request)
+    try:
+        current, _, _ = session_user(request)
+    except HTTPException:
+        if local:
+            forget_speech_session(request, auth[2]["_id"])
+        raise
     if not preferences(current)["speechEnabled"] or (not local and not allowed(current, "speech")):
+        if local:
+            forget_speech_session(request, auth[2]["_id"])
         raise HTTPException(403, "Enable speech and allow speech processing in Settings.")
     if not db.workflows.find_one({**owned(data.workflowId, current), "revision": data.revision}, {"_id": 1}):
         raise HTTPException(404, "Sequence is unavailable.")

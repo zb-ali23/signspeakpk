@@ -159,7 +159,7 @@ function AvatarModel({ model, rig, clipUrl, playing, speed, replay, onEnded, onC
     const controller = new AbortController();
     let clip;
     onClipState("loading");
-    fetch(clipUrl, { signal: controller.signal }).then(async (response) => {
+    fetch(clipUrl, { signal: controller.signal, redirect: "error", credentials: "omit" }).then(async (response) => {
       if (!response.ok) throw new Error("Clip unavailable.");
       return response.json();
     }).then((data) => {

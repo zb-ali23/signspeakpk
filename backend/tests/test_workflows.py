@@ -6,9 +6,10 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import google_oidc
+from backend import account_mail, google_oidc
 from backend.app import create_app
 from backend.core import Config, hasher, now
+from backend.identity import throttle_key
 from backend.providers import ProviderRateLimited, ProviderUnavailable, Sentence
 
 ORIGIN = "http://localhost:5173"
@@ -42,11 +43,18 @@ def application(db, **config):
                       sentence_service=Sentences(), speech_service=Speech())
 
 
-def register(client, email):
-    return client.post(ROOT + "/auth/register", json={
+def register(client, email, **overrides):
+    data = {
         "name": "Test user", "email": email, "password": PASSWORD, "confirmation": PASSWORD,
-        "communicationProfile": "hearing"
-    })
+        "communicationProfile": "hearing", **overrides,
+    }
+    result = client.post(ROOT + "/auth/register", json=data)
+    if result.is_success:
+        body = account_mail.send.call_args.args[-1]
+        token = body.split("/verify-email#", 1)[1].splitlines()[0]
+        verified = client.post(ROOT + "/auth/verify-email", json={"token": token, "password": data["password"]})
+        assert verified.status_code == 200
+    return result
 
 
 def login(client, email, password=PASSWORD):
@@ -79,6 +87,24 @@ def add(client, workflow, label, segment=None):
 def finalize(client, workflow, lang="en"):
     return client.post(ROOT + "/language/sentence",
                        json={"workflowId": workflow["id"], "revision": workflow["revision"], "language": lang})
+
+
+@pytest.mark.skipif(not os.getenv("SSP_TEST_MONGO_URI"), reason="Requires MongoDB finalization transaction.")
+def test_exhausted_global_provider_budgets_skip_billable_calls(account, database):
+    app, client = account
+    assert client.put(ROOT + "/users/me/consents/sentence", json={"allowed": True}).is_success
+    assert client.put(ROOT + "/users/me/consents/speech", json={"allowed": True}).is_success
+    assert client.patch(ROOT + "/users/me/settings", json={"speechEnabled": True}).is_success
+    workflow = add(client, create(client), "HELLO").json()
+    for scope, count in (("sentence", 3000), ("cloud-speech", 5000)):
+        database.login_attempts.insert_one({"_id": throttle_key("global", 86400, f"{scope}-global-day"),
+                                          "count": count, "expiresAt": now() + timedelta(days=1)})
+    assert finalize(client, workflow).json()["status"] == "rate_limited"
+    speech = client.post(ROOT + "/speech/tts", json={"workflowId": workflow["id"], "revision": workflow["revision"],
+                                                   "language": "en", "output": "sequence"})
+    assert speech.status_code == 429 and int(speech.headers["Retry-After"]) > 0
+    assert not app.state.sentence_service.calls
+    assert not app.state.speech_service.calls
 
 
 @pytest.mark.skipif(not os.getenv("SSP_TEST_MONGO_URI"), reason="Requires MongoDB history transaction.")

@@ -145,7 +145,7 @@ export default function History() {
           </div>
         </div>
         {error ? <ErrorMessage error={error} onRetry={load} title={t("History could not be loaded")} />
-          : items === null ? <PageLoader />
+          : items === null ? <PageLoader records />
           : !shown.length ? (
             <EmptyState icon={HistoryIllustration} title={t(filtered ? "No translations match this filter" : "No saved translations yet")}
               action={!filtered && settings.saveHistory && <Link className="btn btn-secondary" to="/app/text-to-sign">{t("textToSign")}</Link>}>

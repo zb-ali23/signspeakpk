@@ -1,6 +1,6 @@
 // Voice to PSL avatar (SRS FR 20 to FR 23, FR 47). One spoken utterance is transcribed, shown for
 // review and editing, then sent through the same text to sign translation as typed input.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Languages, Eraser, Loader2, Mic } from "lucide-react";
 import LanguageSelector from "../components/LanguageSelector.jsx";
 import VoiceControls from "../components/VoiceControls.jsx";
@@ -21,6 +21,19 @@ export default function VoiceToSign() {
   const { requestConsent, consentDialog, consent } = useCloudConsent();
   const tr = useTextTranslation();
   const [micPermission, setMicPermission] = useState("unknown");
+  const captureVersion = useRef(0);
+  const cancelCapture = speech.cancel;
+  useEffect(() => {
+    const invalidate = () => { captureVersion.current++; };
+    window.addEventListener("pagehide", invalidate);
+    return () => {
+      window.removeEventListener("pagehide", invalidate);
+      invalidate();
+    };
+  }, []);
+  useEffect(() => {
+    if (micPermission === "denied" || consent === false) cancelCapture();
+  }, [cancelCapture, micPermission, consent]);
 
   useEffect(() => {
     let permission;
@@ -39,8 +52,9 @@ export default function VoiceToSign() {
 
   const start = async () => {
     // Browser speech recognition may send audio to the browser vendor's online service, so ask first (FR 47).
+    const version = captureVersion.current;
     const ok = await requestConsent(t("browserSttNotice"));
-    if (!ok) return;
+    if (!ok || version !== captureVersion.current || micPermission === "denied") return;
     tr.reset();
     speech.start(lang);
   };
@@ -75,7 +89,7 @@ export default function VoiceToSign() {
           <div className="text-sign-card-head">
             <h2><Mic size={22} aria-hidden="true" />{t("Voice input")}</h2>
             {tr.state === "idle" && voiceStatus ? (
-              <span role="status"><StateBadge tone={voiceStatus[0]}>{t(voiceStatus[1])}</StateBadge></span>
+              <span role="status"><span className="state-enter" key={voiceStatus[1]}><StateBadge tone={voiceStatus[0]}>{t(voiceStatus[1])}</StateBadge></span></span>
             ) : <TranslationStatus state={tr.state} compact />}
           </div>
           <div className="row-between text-sign-language">

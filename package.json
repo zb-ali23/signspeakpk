@@ -9,6 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "lint": "npm exec --yes --package=eslint@10.17.0 -- eslint src scripts tests",
+    "typecheck": "npm exec --yes --package=typescript@5.9.3 -- tsc -p tsconfig.security.json",
     "avatar:check": "node scripts/avatar-clips.mjs check",
     "prebuild": "npm run avatar:check"
   },

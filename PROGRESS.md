@@ -1,5 +1,39 @@
 # Project handoff
 
+- Restored local Google OAuth network access by restarting loopback FastAPI from a network-enabled Windows shell. Google accepted the registered redirect, the certificate fetch passed, and 11 isolated OAuth tests passed. The next live check is completing sign-in with the intended Google account. [Local recovery](docs/HANDOFF.md#local-sign-in-recovery)
+
+- Restored local sign-in service on `localhost:5173` by starting the existing development MongoDB replica set and FastAPI. Provisioned missing expiry indexes on two empty collections. The Vite proxy now returns 200 from `/api/health`. [Local recovery](docs/HANDOFF.md#local-sign-in-recovery)
+
+- Final ASVS-mapped verification passed 110 backend tests, 49 frontend tests, the production build and six Chromium runs. Production FastAPI now requires WSS and one matching Origin for browser sockets. Release approval awaits staging controls and reachable advisory scans. [Final findings](SECURITY_PROGRESS.md#final-release-verification)
+
+- Security monitoring now emits structured events with server-generated request IDs and deduplicated alerts through existing SMTP. Passed 109 backend tests on isolated MongoDB. Next, verify monitored inbox delivery, collector redaction and immutable retention. [Monitoring checklist](SECURITY_PROGRESS.md#security-monitoring)
+
+- Added tracked-file security checks, read-only CI, Dependabot and an encrypted synthetic BSON recovery test. Passed 106 backend and 49 frontend tests and the build. Hosted advisory scans, GitHub settings and native backup restore need external verification. [Deployment checklist](SECURITY_PROGRESS.md#deployment-and-supply-chain)
+
+- AI provider responses, concurrency and shared budgets are bounded. MMS session cleanup and the M6 public clip gate passed 48 backend and 49 frontend tests, the build and HTTPS Chromium. Next, verify provider-side budgets, live MMS performance and approved asset release in staging. [AI checklist](SECURITY_PROGRESS.md#ai-provider-and-avatar-release-controls)
+
+- MongoDB production client requires authenticated TLS, with read-only email preflight and optional operator-managed index provisioning. Passed 99 replica-set tests and 17 focused checks. Native MongoDB TLS, deployed privileges and encrypted recovery remain staging checks. [MongoDB checklist](SECURITY_PROGRESS.md#mongodb-application-controls)
+
+- Browser WebSockets now validate signaling registration, call and recognition messages, and signaling traffic limits. Passed 47 frontend tests, the production build and the HTTPS Chromium fixture. Staging relay authorization, revocation, connection limits, logging and TURN remain open. [WebSocket checklist](SECURITY_PROGRESS.md#websocket-and-call-deployment)
+
+- Video-call preview and dialing now offer an accessible cancel action during permission requests. Late tracks stop and a new request can proceed independently. The production HTTPS Chromium fixture, 43 frontend tests and the build passed. Physical devices and live-service behavior remain staging checks. [Media privacy checklist](SECURITY_PROGRESS.md)
+
+- Outgoing video calls now require matching request IDs before negotiation. Passed 43 frontend tests, 15 focused backend tests, the production build and the HTTPS Chromium fixture. Next, verify relay authorization and request ID echo in EXT-01. [Security checklist](SECURITY_PROGRESS.md)
+
+- Media privacy adds recognition consent, call-phase and call-ID guards, automatic track cleanup and local M6 MP4 validation. Chromium passed denied permissions, recognition errors, two-party call teardown, simulated peer failure and logout cleanup with synthetic media. [Media privacy checklist](SECURITY_PROGRESS.md)
+
+- Production browser security enforces HTTPS and CSP, validates navigation and animation sources, and clears session and media state across tabs on logout. The follow-up passed 89 backend tests, 37 frontend tests, the production build and both HTTPS Chromium modes, including literal admin and caption rendering and two-party loopback WebRTC. Staging still owns edge headers, live OAuth, MMS audio and TURN. [Browser policy checklist](SECURITY_PROGRESS.md#frontend-sessions-and-browser-policy)
+
+- Admin security now requires MFA before promotion, applies shorter privileged sessions and supports deactivation, restoration and confirmed deletion. Signed audit entries and threshold alerts passed isolated tests. The backend passed 82 tests, the frontend passed 33, all three Chromium fixture suites passed, and the production build passed. External immutable audit storage, runtime database permissions and live alert delivery remain staging checks. [Admin checklist](SECURITY_PROGRESS.md#administrator-lifecycle-and-audit)
+
+- FastAPI now validates incoming JSON strictly, filters stored response fields, bounds requests and checks proxy/Host/CORS policy. Shared MongoDB quotas cover the added paths. Passed 79 backend and 33 frontend tests, all three Chromium fixture modes and the build. The deployed reverse proxy, edge limits and egress remain unverified. [API checklist](SECURITY_PROGRESS.md#fastapi-boundary-and-authorization)
+
+- Administrator 2FA is required before admin API access. Regular users can opt in from Profile. Passed 73 backend tests, 33 frontend tests, all three Chromium fixture modes and the production build. Deployment awaits the shared encryption key, private administrator grants and staging verification. [MFA checklist](SECURITY_PROGRESS.md#two-factor-authentication)
+
+- Session security added Profile sign-in history, active-device management and sign-out everywhere. Google tests verified signed synthetic claims, state, PKCE and linking boundaries. The backend passed 65 tests, the frontend passed 33, both Chromium fixture modes passed, and the production build passed. Live Google callback and linking await a dedicated test account. [Session security checklist](SECURITY_PROGRESS.md#session-and-google-oauth-follow-up)
+
+- Authentication security follow-up added verified email signup, compromised-password screening, Argon2id rehash on verified legacy login, progressive cooldown and account-change email. See [security progress](SECURITY_PROGRESS.md#authentication-follow-up) for evidence and the remaining staging checks for SMTP and password screening egress.
+
 The model-independent implementation increment is in progress. See [implementation progress](docs/IMPLEMENTATION_PROGRESS.md) for acceptance evidence, [handoff](docs/HANDOFF.md) for architecture and remaining checks, and [implementation decisions](docs/IMPLEMENTATION_DECISIONS.md) for provider and asset details.
 
 - The latest login revision follows the supplied desktop screenshot with a hand-and-avatar preview, compact language switch, and full-width Google action. Phone and tablet widths keep the compact form-first layout. Updated captures are in `UI Screens/After auth redesign`.

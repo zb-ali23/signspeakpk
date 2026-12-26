@@ -26,7 +26,9 @@ def test_history_pages_and_server_side_filter(account, database):
 def test_eligible_text_retry_never_resaves_deleted_history(account, monkeypatch):
     _, client = account
     monkeypatch.setattr(avatar, "match", lambda *_: {
-        "items": [{"kind": "sign", "text": "mock sign"}], "summary": {"sign": 1, "fingerspell": 0, "unsupported": 0}
+        "items": [{"kind": "sign", "text": "mock sign", "signId": "fixture", "duration": 1,
+                   "rigVersion": "fixture", "clipUrl": "/avatar/clips/fixture.json"}],
+        "summary": {"sign": 1, "fingerspell": 0, "unsupported": 0}, "release": "fixture",
     })
     payload = {"text": "Fixture", "language": "en", "requestId": str(uuid4())}
     client.patch(ROOT + "/users/me/settings", json={"saveHistory": True})

@@ -7,11 +7,11 @@ export function validateEmail(v) {
   return null;
 }
 
-// Proposed client rule; the final password policy is an open item (SRS OI 15).
 export function validatePassword(v) {
   if (!v) return "required";
-  if (v.length < 8) return "passwordShort";
-  if (!/[A-Za-z]/.test(v) || !/\d/.test(v)) return "passwordWeak";
+  const length = Array.from(v).length;
+  if (length < 15) return "passwordShort";
+  if (length > 128) return "passwordLong";
   return null;
 }
 
@@ -22,11 +22,8 @@ export function validateName(v) {
 }
 
 export function passwordStrength(v = "") {
-  let s = 0;
-  if (v.length >= 8) s++;
-  if (v.length >= 12) s++;
-  if (/[a-z]/.test(v) && /[A-Z]/.test(v)) s++;
-  if (/\d/.test(v)) s++;
-  if (/[^A-Za-z0-9]/.test(v)) s++;
-  return Math.min(s, 4);
+  const length = Array.from(v).length;
+  const unique = new Set(v.toLowerCase()).size;
+  const lengthScore = [8, 15, 20, 28].filter((minimum) => length >= minimum).length;
+  return Math.min(lengthScore, Math.max(1, Math.floor(unique / 3)));
 }

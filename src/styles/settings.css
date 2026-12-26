@@ -1,0 +1,169 @@
+.settings-page {
+  --settings-line: var(--dashboard-border, var(--line));
+  --settings-ink: var(--dashboard-navy, var(--navy));
+  --settings-padding: clamp(18px, 1.7vw, 24px);
+  display: grid;
+  gap: clamp(16px, 2vw, 22px);
+  container: settings / inline-size;
+}
+
+.settings-page > .page-head { margin: 0; align-items: center; }
+
+.settings-page .settings-panel {
+  display: grid;
+  grid-template-columns: clamp(200px, 24%, 240px) minmax(0, 1fr);
+  min-inline-size: 0;
+  padding: 0;
+  border-color: var(--settings-line);
+  box-shadow: none;
+}
+
+.settings-nav {
+  min-inline-size: 0;
+  padding: var(--settings-padding) clamp(12px, 1.5vw, 20px);
+  border-inline-end: 1px solid var(--settings-line);
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+  background: #f4f9fa;
+}
+
+.settings-nav-inner { position: sticky; inset-block-start: 16px; }
+
+.settings-nav-label {
+  margin: 0 8px 12px;
+  color: var(--muted);
+
+  text-transform: uppercase;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  line-height: var(--type-leading-compact);
+}
+
+.settings-nav-links { display: grid; gap: 4px; }
+
+.settings-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 42px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--settings-ink);
+
+  text-decoration: none;
+  transition: background-color var(--motion-standard) var(--motion-ease),
+    color var(--motion-standard) var(--motion-ease);
+  font-size: var(--type-nav);
+  font-weight: var(--type-medium);
+  line-height: var(--type-leading-compact);
+}
+
+.settings-nav a:hover { background: #e8f4f2; }
+.settings-nav a svg { color: var(--blue); }
+.settings-nav a[aria-current="location"] { color: var(--blue-600); background: #d5f5e9; }
+.settings-nav a[aria-current="location"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 4px;
+  border-radius: 8px;
+  background: var(--blue);
+}
+
+.settings-nav .settings-profile-link {
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--settings-line);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  color: var(--blue-600);
+}
+
+.settings-nav-select { display: none; }
+.settings-sections { min-inline-size: 0; padding: 0 var(--settings-padding); }
+
+.settings-section {
+  min-inline-size: 0;
+  padding-block: 14px;
+  scroll-margin-block-start: 16px;
+}
+
+.settings-section + .settings-section { border-block-start: 1px solid var(--settings-line); }
+
+.settings-page .settings-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 5px;
+  color: var(--settings-ink);
+}
+
+.settings-section h2 > svg:first-child { color: var(--blue); }
+.settings-section h2 .recognition-chevron { margin-inline-start: auto; }
+.settings-section > summary { padding-block: 4px; cursor: pointer; list-style: none; }
+.settings-section > summary::-webkit-details-marker { display: none; }
+.settings-page .settings-section > summary h2 { min-block-size: 34px; margin: 0; }
+.settings-section[open] .recognition-chevron { rotate: 180deg; }
+.settings-details { padding-block: 6px 0; }
+.settings-subsection + .settings-subsection { margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--settings-line); }
+
+.settings-page .settings-subsection h3 { margin: 0; }
+.settings-page .setting-row { gap: 8px 16px; padding-block: 9px; border-color: var(--settings-line); }
+.settings-page .setting-row > div { min-inline-size: 0; }
+.settings-page .setting-row .label { color: var(--settings-ink); }
+.settings-page .setting-row small { display: block; font-size: var(--type-description); font-weight: var(--type-normal); line-height: var(--type-leading-body); }
+
+.settings-page .settings-status { font-size: var(--type-description); font-weight: var(--type-normal); line-height: var(--type-leading-body); }
+
+.settings-section .select { inline-size: min(100%, 15rem); }
+.settings-section :is(.select, .btn, .segmented button) { min-block-size: 40px; }
+.settings-section .segmented button { padding-inline: clamp(8px, 1.3vw, 18px); }
+.settings-section .segmented button + button { border-color: var(--settings-line); }
+.settings-page #settings-language .segmented button { min-inline-size: clamp(64px, 7vw, 92px); }
+.settings-page #settings-language .segmented button[aria-pressed="true"] { --segment-fill: var(--blue); color: white; }
+.settings-voice-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-voice-controls .select { flex: 1 1 8rem; min-inline-size: 0; }
+
+.high-contrast .settings-page { --settings-line: var(--line); }
+
+@media (width > 960px) and (height <= 800px) {
+  .settings-section { padding-block: 9px; }
+  .settings-page .setting-row { padding-block: 7px; }
+  .settings-section > summary { padding-block: 0; }
+  .settings-page .settings-section > summary h2 { min-block-size: 40px; }
+}
+
+@container settings (width < 48rem) {
+  .settings-page .settings-panel { grid-template-columns: minmax(0, 1fr); }
+  .settings-nav {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    padding-block: 12px;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--settings-line);
+    border-start-end-radius: inherit;
+    border-end-start-radius: 0;
+  }
+  .settings-nav-inner {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    align-items: center;
+  }
+  .settings-nav-label { grid-column: 1 / -1; margin: 0; font-size: var(--type-small); font-weight: var(--type-semibold); line-height: var(--type-leading-compact); }
+  .settings-nav-links { display: none; }
+  .settings-nav-select { display: block; min-inline-size: 0; }
+  .settings-nav .settings-profile-link { margin: 0; padding: 6px 8px; border: 0; border-radius: 8px; }
+  .settings-section { scroll-margin-block-start: 6.25rem; }
+}
+
+@container settings (width < 26rem) {
+  .settings-nav-inner { grid-template-columns: minmax(0, 1fr); }
+  .settings-nav .settings-profile-link { justify-self: start; }
+  .settings-page .setting-row > :first-child { flex-basis: 100%; }
+  .settings-page .setting-row:has(.switch) > :first-child { flex-basis: 9rem; }
+}

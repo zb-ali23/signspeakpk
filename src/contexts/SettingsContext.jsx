@@ -24,7 +24,7 @@ function loadDevice() {
 
 export function SettingsProvider({ children }) {
   const { user } = useAuth();
-  const owner = user?.profile && !user?.mustChangePassword ? user.id : null;
+  const owner = user?.profile && !user?.mustChangePassword && !user?.mfaRequired ? user.id : null;
   return <AccountSettings key={owner || "guest"} owner={owner}>{children}</AccountSettings>;
 }
 

@@ -12,8 +12,10 @@ describe("validation", () => {
   it("validates password", () => {
     expect(validatePassword("")).toBe("required");
     expect(validatePassword("abc1")).toBe("passwordShort");
-    expect(validatePassword("abcdefgh")).toBe("passwordWeak");
-    expect(validatePassword("abcdefg1")).toBeNull();
+    expect(validatePassword("abcdefg1")).toBe("passwordShort");
+    expect(validatePassword("a long passphrase with spaces")).toBeNull();
+    expect(validatePassword("🔐".repeat(128))).toBeNull();
+    expect(validatePassword("🔐".repeat(129))).toBe("passwordLong");
   });
   it("validates name", () => {
     expect(validateName(" ")).toBe("required");
@@ -22,7 +24,8 @@ describe("validation", () => {
   });
   it("scores password strength from 0 to 4", () => {
     expect(passwordStrength("")).toBe(0);
-    expect(passwordStrength("Abcdefgh12!xyz")).toBe(4);
+    expect(passwordStrength("a".repeat(32))).toBe(1);
+    expect(passwordStrength("a long passphrase with spaces")).toBe(4);
   });
 });
 
@@ -39,6 +42,6 @@ describe("i18n", () => {
     expect(missing).toEqual([]);
   });
   it("every validation key used by the utilities has English text", () => {
-    ["required", "emailInvalid", "passwordShort", "passwordWeak", "nameShort", "passwordMismatch"].forEach((k) => expect(STRINGS.en[k]).toBeTruthy());
+    ["required", "emailInvalid", "passwordShort", "passwordLong", "nameShort", "passwordMismatch"].forEach((k) => expect(STRINGS.en[k]).toBeTruthy());
   });
 });

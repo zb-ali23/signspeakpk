@@ -1,5 +1,77 @@
 # Implementation progress
 
+## Local sign-in recovery
+
+- For Google OAuth, confirmed that the restricted backend launcher could reach neither the token endpoint nor the signing certificates. Restarted FastAPI with outbound network access and kept the registered localhost callback. The live handoff reached Google's sign-in prompt. Eleven isolated OAuth tests passed. The interactive callback still needs the user's Google sign-in.
+
+- Restarted the existing development replica set and FastAPI after Vite returned 500 for API requests. After provisioning the missing expiry indexes, Vite returned 200 for health, 401 for an anonymous session check and 422 for an empty login submission. Eight account and session tests passed on a separate synthetic replica set. Retry sign-in with an existing account. [Recovery steps](HANDOFF.md#local-sign-in-recovery)
+
+## Final security verification
+
+- Passed 110 backend tests on isolated MongoDB, 49 frontend tests, the production build, two production browser modes, three development UI modes and the real loopback browser run. The ledger records middleware overhead and WebGL performance samples. [Final verification](../SECURITY_PROGRESS.md#final-release-verification)
+- Next, verify the staging release gates and obtain advisory scan results. Static lint and type check configuration is missing.
+
+## Security monitoring
+
+- Passed 109 backend tests on isolated MongoDB, including correlation, redaction, cross-worker thresholds and unchanged signed audit access. Next, verify live SMTP and centralized retention in staging. [Security monitoring checklist](../SECURITY_PROGRESS.md#security-monitoring)
+
+## Deployment and supply chain
+
+- Passed 106 backend tests on isolated MongoDB, 49 frontend tests, the production build, `pip check` and the tracked-file scan. The encrypted synthetic restore checked ownership, index recreation and wrong-key rejection. [Deployment checklist](../SECURITY_PROGRESS.md#deployment-and-supply-chain)
+- Verify the first hosted advisory run, GitHub secret protection settings and native MongoDB backup restore in staging.
+
+## AI provider and avatar release controls
+
+- Passed 48 focused backend tests on isolated MongoDB, 49 frontend tests, the production build and the HTTPS Chromium fixture. Synthetic keys and private review sources were absent from the built bundle. [AI checklist](../SECURITY_PROGRESS.md#ai-provider-and-avatar-release-controls)
+- Next, verify deployed provider budgets and retention and profile MMS with synthetic text. Avatar playback passed the browser fixture and FPS was not rebenchmarked.
+
+## MongoDB application controls
+
+- Passed 99 backend tests on an isolated replica set and 17 focused tests after the final configuration guard changes. Verified a read-only role on local MongoDB and certificate verification through a loopback TLS proxy. Next, verify native TLS, preflight legacy addresses, and test an encrypted restore in staging. [MongoDB checklist](../SECURITY_PROGRESS.md#mongodb-application-controls)
+
+## WebSocket and call deployment
+
+- Passed 47 frontend tests, the production build and the HTTPS Chromium fixture with two-party WebRTC and cross-tab logout. Synthetic socket tests cover registration timeout, reconnect, stale events and traffic limits. [WebSocket checklist](../SECURITY_PROGRESS.md#websocket-and-call-deployment)
+- Next, verify the deployed relay with synthetic accounts under EXT-01.
+
+## Media privacy
+
+- The latest HTTPS fixture verifies keyboard cancellation, late-track cleanup, an independent retry and no outgoing call from a canceled permission request. Passed 43 frontend tests and the production build.
+
+- The HTTPS Chromium fixture passed camera and microphone denial, explicit recognition consent, frame cleanup on recognition error, two-party call end, peer failure and cross-tab logout. Local M6 reference validation checks MP4 type, signature, duration, resolution, input budgets and probe cleanup. [Security evidence](../SECURITY_PROGRESS.md)
+- Passed 43 frontend tests, 14 focused backend tests on isolated MongoDB, the production build and the development UI fixture with M6, keyboard and Urdu RTL coverage.
+- Deployed recognition authorization and retention, and signaling and TURN, remain external checks before rollout.
+
+## Frontend sessions and browser policy
+
+- The latest follow-up passed 89 backend tests on isolated MongoDB, 37 Vitest tests, both loopback HTTPS production Chromium modes and the production build. The original follow-up also passed all three existing Chromium fixture modes. [Browser policy evidence](../SECURITY_PROGRESS.md#frontend-sessions-and-browser-policy)
+- SEC-01 now verifies outgoing request correlation in the HTTPS Chromium fixture. The follow-up passed 43 frontend tests, 15 backend header and Google security tests and the production build. The next check is relay authorization and request ID echo in EXT-01. Deployed headers, Google callback and TURN require staging evidence.
+
+## Administrator lifecycle and audit
+
+- Passed 82 backend tests on isolated MongoDB, 33 Vitest tests, all three Chromium fixture modes and the production build. Coverage includes admin promotion and demotion, last-admin protection, shortened sessions, suspended and deactivated accounts, typed-email deletion, password recovery, audit integrity and threshold alerts.
+- Audit collection permissions, immutable external retention and live suspicious-access alert delivery are the next staging checks. [Admin checklist](../SECURITY_PROGRESS.md#administrator-lifecycle-and-audit)
+
+## FastAPI boundary hardening
+
+- Passed 79 backend tests on isolated MongoDB, 33 Vitest tests, all three Chromium fixture modes and the production build. Coverage includes strict payloads, owner-scoped workflows and history, response projections, trusted hosts and forwarding, CORS/CSRF, request budgets and worker-shared limits.
+- Deployment evidence remains open for the reverse proxy, edge limits and egress. See the [API controls](../SECURITY_PROGRESS.md#fastapi-boundary-and-authorization).
+
+## Two-factor authentication
+
+- Passed 73 backend tests on isolated MongoDB, 33 Vitest tests, all three Chromium fixture modes, the production build and dependency checks. Evidence covers authenticator setup, password and Google challenges, administrator migration, recovery, replay, transaction rollback, revocation and Urdu RTL.
+- The next unverified step is staging rollout with the shared MFA encryption key, private administrator grants and a physical authenticator. [Security checklist](../SECURITY_PROGRESS.md#two-factor-authentication)
+
+## Session management and Google OAuth
+
+- Verified session fixation prevention, cookie settings, CSRF, idle and absolute expiry, role/password/status revocation, device management and sign-out everywhere. Verified Google redirect pinning, state, PKCE, signed token claims and account linking against synthetic fixtures. All 65 backend tests and 33 Vitest tests passed, alongside Chromium fixture runs for bilingual account UI, M6 and admin guards, and the production build.
+- Live Google callback and linking remain pending. See the [session security checklist](../SECURITY_PROGRESS.md#session-and-google-oauth-follow-up).
+
+## Authentication security follow-up
+
+- Passed 55 backend tests on an isolated MongoDB replica set, 33 frontend tests, both Chromium fixture smoke modes and the production build. The tests cover email verification, duplicate registration, expiration and replay, legacy Argon2 rehash, progressive cooldown, reset and change password, Google linking, temporary-password recovery and bilingual UI.
+- The next unverified authentication checks are SMTP delivery and Pwned Passwords egress in staging. [Security checklist](../SECURITY_PROGRESS.md#authentication-follow-up)
+
 Verified completion is **8 of 15 required tasks (53%, rounded)**. Only VERIFIED tasks count. Deferred work is excluded. The statuses distinguish application verification from provider, linguistic, and device verification.
 
 | ID | Status | Acceptance, evidence, or blocker |
